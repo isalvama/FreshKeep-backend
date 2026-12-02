@@ -2,6 +2,8 @@
 
 Spring Boot 4 (Java 21) backend. Modular monolith — each feature module is internally hexagonal (ports & adapters). Build with the Maven wrapper `./mvnw`, not a system `mvn`.
 
+`README.md` is the authoritative deep-dive (architecture, exception tree, AI adapters, query ports) — read it before major work. `CLAUDE.md` is **stale** (predates `product`, `shopping_receipt` and `admin` being implemented); trust the README and code over it.
+
 ## Commands
 
 ```bash
@@ -23,7 +25,7 @@ docker compose -f docker-compose.dev.yml up
 docker compose -f docker-compose.prod.yml up
 ```
 
-Secrets live in `.env` (gitignored; `.env.example` is the allow-listed place to document required vars). Required env vars: `SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `GOOGLE_GENAI_API_KEY` (Gemini), `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET`, `JWT_SECRET`, `JWT_EXPIRATION`, plus compose-specific `DEV_POSTGRES_*` / `PROD_POSTGRES_*` and port vars.
+Secrets live in `.env` (gitignored). Required and optional env vars are documented in README §Environment variables: `GOOGLE_GENAI_API_KEY` (Gemini), `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET`, `JWT_SECRET`, `JWT_EXPIRATION`, plus compose-specific `DEV_POSTGRES_*` / `PROD_POSTGRES_*` and port vars. Optional: `ADMIN_BOOTSTRAP_EMAIL/PASSWORD` (first admin) and `CORS_ALLOWED_ORIGINS`. There is no `.env.example` yet.
 
 - The GenAI env var is `GOOGLE_GENAI_API_KEY`; compose maps it to `SPRING_AI_GOOGLE_GENAI_API_KEY` for Spring's relaxed binding. Either spelling resolves to `spring.ai.google.genai.api-key`.
 - The dev compose stack expects a local Ollama daemon on `localhost:11434` (via `host.docker.internal`) with `llama3.1:latest` pulled — receipt processing/review endpoints fail without it.
@@ -51,7 +53,7 @@ Modules under `src/main/java/com/isalvama/fresh_keep/modules/`: `account` (auth 
 Rules that recur in review:
 - Domain entities: **no Lombok**, private constructors + named factories (`Account.createUser()`, `Account.reconstitute()`), self-validating invariants. Value objects are validating records. Lombok is fine in infrastructure/application-layer classes.
 - Services implement `port/in` interfaces and depend **only on `port/out` interfaces**, never on infrastructure classes. Cross-module reads follow the lookup-port pattern: the *consuming* module declares a `*LookUpPort` in its `port/out`; the *owning* module implements it under `infrastructure/<name>_look_up/` by delegating to its own use cases (e.g. `shopping_receipt`'s `SpaceLookUpPort` → `space`'s `SpaceLookUpAdapter`).
-- Exceptions: `FreshKeepException` → `DomainException` (conflict/forbidden/unauthorized/validation — caller-facing) vs `InfrastructureException` (broken system invariants → 500). Reuse this hierarchy; no raw `RuntimeException`. `GlobalExceptionHandler` (`shared/infrastructure/web/handler`) maps it all to RFC7807 `ProblemDetail`, including 401/403 bodies.
+- Exceptions: `FreshKeepException` → `DomainException` (4xx caller-facing: plain / `UnauthorizedException` / `ForbiddenException` / `ConflictException` = 400/401/403/409) vs `InfrastructureException` (broken invariants → 5xx; AI subtypes map to 422/429/502/503). `ApplicationException` sits outside `FreshKeepException` → 500. Reuse this hierarchy; no raw `RuntimeException`. `GlobalExceptionHandler` (`shared/infrastructure/web/handler`) maps it to RFC7807 `ProblemDetail`; full tree in README §Exception hierarchy.
 - `shared/` holds `Role`, `Email`, the exception hierarchy, `GlobalExceptionHandler`, the AI adapters, Cloudinary image storage, and `shared/config/AppConfig` (`@EnableRetry` + `Clock` bean — inject `Clock`, never `Instant.now()`/`LocalDate.now()` directly in logic under test).
 - AI: Gemini (`gemini-3.6-flash`) does receipt extraction (`GenAiShoppingReceiptProcessorAdapter`); Ollama (`llama3.1:latest`) does extraction review and product-moved expiration-date recalculation. AI calls are `@Retryable(AiRetryableException)`; SDK failures are translated by `GenAiExceptionTranslator` into `AiRateLimited/AiRetryable/AiUnprocessableInput`.
 - `agents/api_contract.md` documents the Auth/Space (incl. invitations)/Shopping Receipt/Product/Admin HTTP contracts (incl. JWT claim shape `sub/roles/accountId/userId/adminId`) for the frontend — keep it in sync when changing controllers, response DTOs, or the JWT.
@@ -60,5 +62,5 @@ Rules that recur in review:
 
 - `AppSecurityConfiguration` (`modules/account/infrastructure/security/config`) is stateless: `/api/v1/auth/register/admin` requires `ROLE_ADMIN`, rest of `/api/v1/auth/**` is public, everything else authenticated. **Matcher order matters** — the admin rule must be declared before the `/api/v1/auth/**` permitAll; this ordering bug has been re-fixed more than once. Keep the redundant `@PreAuthorize("hasRole('ADMIN')")` on `AuthController.registerAdmin` and on all `AdminController` endpoints as defense in depth.
 - Registration endpoints return **no token** (deliberate): `User`/`Admin` aggregates are provisioned by `@TransactionalEventListener(phase = BEFORE_COMMIT)` — *not* `@Async` — so provisioning is atomic with `Account` creation, but identity (`userId`/`adminId`) can't be resolved inside the registration transaction (the listener hasn't run yet). `LoginService` resolves identity via `IdentityResolverService`. A client must call `login` after registering.
-- **ADMIN login currently always fails with 500**: `AdminIdentityLookUpAdapter` (`modules/account/infrastructure/AdminIdentityLookUpAdapter.java`) is a placeholder that throws `AdminProvisioningPendingException`. Don't build admin login flows/tests against it.
+- Admin identity resolves at login via `AdminIdentityLookUpAdapter` (`modules/admin/infrastructure/admin_id_look_up/`, mirroring `user`'s adapter). It throws `AdminProvisioningPendingException` (→ 500) only when no `Admin` row exists for the account. The first admin comes from `AdminBootstrapRunner` (`ADMIN_BOOTSTRAP_EMAIL/PASSWORD`) or `register/admin`.
 - `TokenRepositoryPort` has no adapter — tokens are neither persisted nor revocable, but per-request validation works (`JwtAuthenticationFilter`).
