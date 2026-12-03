@@ -10,4 +10,5 @@ import java.util.UUID;
 public interface ProductStorageSpotHistoryRepositoryPort {
     void saveAll(List<Product> product, UUID creatorId);
     List<ProductMove> findByProductId(ProductId productId);
+    void saveProductMove(Product product, UUID creatorId);
 }
