@@ -15,6 +15,7 @@ import com.isalvama.fresh_keep.modules.product.domain.model.Product;
 import com.isalvama.fresh_keep.modules.product.domain.model.value_object.ProductId;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.SpaceNotAccessibleException;
 import com.isalvama.fresh_keep.modules.space.domain.model.value_object.StorageSpotId;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +40,7 @@ public class MoveProductService implements MoveProductUseCase {
     private final ProductMovedExpirationDateCalculatorPort productMovedExpirationDateCalculatorPort;
 
     @Override
+    @Transactional
     public MoveProductResult execute(MoveProductCommand command) {
 
         Product product = productRepositoryPort.findById(ProductId.from(command.productId().toString()))
@@ -89,8 +91,8 @@ public class MoveProductService implements MoveProductUseCase {
        LocalDate newExpirationDate = productMovedExpirationDateCalculatorPort.execute(productMovedDto);
        product.updateStorageSpot(newStorageSpotId, newExpirationDate, clock);
 
-
         productRepositoryPort.save(product);
+        productStorageSpotHistoryRepositoryPort.saveProductMove(product, command.userId());
 
         return new MoveProductResult(
                 product.getId().toString(),
