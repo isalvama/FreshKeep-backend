@@ -33,6 +33,18 @@ public class JpaProductStorageSpotHistoryRepositoryAdapter implements ProductSto
     }
 
     @Override
+    public void saveProductMove(Product product, UUID creatorId) {
+        try {
+            JpaProductStorageSpotHistoryEntity jpaProductSpotHistoryEntity = mapper.toEntity(product, creatorId);
+            jpaProductStorageSpotHistoryRepository.saveAndFlush(jpaProductSpotHistoryEntity);
+        } catch (DataAccessException e) {
+            String productId = product.getId().toString();
+            throw new ProductStorageSpotHistoryPersistenceException(
+                    "Failed to save Product Storage Spot history of the product with id " + productId + e.getMessage());
+        }
+    }
+
+    @Override
     public List<ProductMove> findByProductId(ProductId productId) {
         List<JpaProductStorageSpotHistoryEntity> entities = jpaProductStorageSpotHistoryRepository.findByProductId(productId.value());
         if (entities.isEmpty()) {
