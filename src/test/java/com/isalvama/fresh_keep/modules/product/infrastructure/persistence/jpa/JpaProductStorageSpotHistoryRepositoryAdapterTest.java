@@ -131,6 +131,47 @@ class JpaProductStorageSpotHistoryRepositoryAdapterTest {
     }
 
     @Nested
+    class SaveProductMove {
+
+        @Test
+        void shouldPersistProductStorageSpotHistorySuccessfully() {
+            Product milk = createAndPersistProduct("Milk");
+
+            adapter.saveProductMove(milk, creatorId);
+
+            List<JpaProductStorageSpotHistoryEntity> histories = jpaRepository.findAll();
+            assertEquals(1, histories.size());
+            JpaProductStorageSpotHistoryEntity entity = histories.getFirst();
+            assertEquals(milk.getId().value(), entity.getProductId());
+            assertEquals(creatorId, entity.getUserId());
+            assertEquals(milk.getExpirationDate(), entity.getNewExpirationDate());
+            assertEquals(storageSpotId, entity.getNewStorageSpotId());
+            assertNotNull(entity.getChangedAt());
+        }
+
+        @Test
+        void shouldAppendANewEntryWithoutRemovingThePreviousHistory() {
+            Product milk = createAndPersistProduct("Milk");
+            adapter.saveAll(List.of(milk), creatorId);
+
+            adapter.saveProductMove(milk, creatorId);
+
+            assertEquals(2, jpaRepository.findAll().size());
+        }
+
+        @Test
+        void shouldThrowProductStorageSpotHistoryPersistenceExceptionWhenForeignKeyIsInvalid() {
+            Product milk = createAndPersistProduct("Milk");
+            UUID nonExistentCreatorId = UUID.randomUUID();
+
+            Exception exception = assertThrows(ProductStorageSpotHistoryPersistenceException.class,
+                    () -> adapter.saveProductMove(milk, nonExistentCreatorId));
+
+            assertTrue(exception.getMessage().contains(milk.getId().toString()));
+        }
+    }
+
+    @Nested
     class FindByProductId {
 
         @Test

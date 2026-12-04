@@ -13,6 +13,7 @@ import com.isalvama.fresh_keep.modules.product.domain.model.Product;
 import com.isalvama.fresh_keep.modules.product.domain.model.ProductType;
 import com.isalvama.fresh_keep.modules.product.domain.model.value_object.Money;
 import com.isalvama.fresh_keep.modules.product.domain.model.value_object.ProductName;
+import com.isalvama.fresh_keep.modules.product.infrastructure.exception.ProductStorageSpotHistoryPersistenceException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.SpaceNotAccessibleException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ShoppingReceiptId;
 import com.isalvama.fresh_keep.modules.space.domain.model.value_object.StorageSpotId;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -88,9 +90,11 @@ class MoveProductServiceTest {
         assertEquals(product.getId().toString(), result.productId());
         assertEquals(newStorageSpotId.toString(), result.newStorageSpotId());
         assertEquals(newExpirationDate, result.newExpirationDate());
-        verify(productRepositoryPort).save(product);
         assertEquals(newStorageSpotId, product.getActualStorageSpotId());
         assertEquals(newExpirationDate, product.getExpirationDate());
+        InOrder inOrder = inOrder(productRepositoryPort, historyRepositoryPort);
+        inOrder.verify(productRepositoryPort).save(product);
+        inOrder.verify(historyRepositoryPort).saveProductMove(product, userId);
     }
 
     @Test
@@ -111,6 +115,8 @@ class MoveProductServiceTest {
 
         ArgumentCaptor<ProductMovedDto> captor = ArgumentCaptor.forClass(ProductMovedDto.class);
         verify(expirationDateCalculatorPort).execute(captor.capture());
+        verify(productRepositoryPort).save(product);
+        verify(historyRepositoryPort).saveProductMove(product, userId);
         ProductMovedDto moved = captor.getValue();
         assertEquals("Milk", moved.productName());
         assertEquals("DAIRY", moved.productType());
@@ -146,6 +152,8 @@ class MoveProductServiceTest {
         assertEquals(LocalDate.of(2026, 9, 10), result.newExpirationDate());
         assertEquals(newStorageSpotId, expiredProduct.getActualStorageSpotId());
         assertEquals(LocalDate.of(2026, 9, 10), expiredProduct.getExpirationDate());
+        verify(productRepositoryPort).save(expiredProduct);
+        verify(historyRepositoryPort).saveProductMove(expiredProduct, userId);
     }
 
     @Test
@@ -242,6 +250,26 @@ class MoveProductServiceTest {
         assertThrows(MoveProductDataUnavailableException.class, () -> service.execute(command));
 
         verifyNoInteractions(expirationDateCalculatorPort);
+    }
+
+    @Test
+    void execute_propagatesTheHistoryPersistenceExceptionWhenTheMoveCannotBeRecorded() {
+        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
+                oldStorageSpotId.value(), newStorageSpotId.value());
+        givenProductIsAccessible(command);
+        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
+        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of(initialMove));
+        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
+                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE"),
+                StorageSpotInfoDto.create(newStorageSpotId.toString(), "Freezer", "FREEZER")));
+        when(expirationDateCalculatorPort.execute(any())).thenReturn(LocalDate.of(2026, 9, 25));
+        doThrow(new ProductStorageSpotHistoryPersistenceException("Error occurred"))
+                .when(historyRepositoryPort).saveProductMove(any(), any());
+
+        assertThrows(ProductStorageSpotHistoryPersistenceException.class, () -> service.execute(command));
+
+        verify(productRepositoryPort).save(product);
+        verify(historyRepositoryPort).saveProductMove(product, userId);
     }
 
     private void givenProductIsAccessible(MoveProductCommand command) {
