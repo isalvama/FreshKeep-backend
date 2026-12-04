@@ -116,6 +116,6 @@ public class OllamaProductMovedExpirationDateCalculatorAdapter implements Produc
 
     private static <T> void validateNotNull(T fieldValue, String fieldName) {
         if (fieldValue == null)
-            throw new ExpirationDateCalculationException("ProductMovedDto." + fieldName + " cannot be null.");
+            throw new ExpirationDateCalculationException(fieldName + " cannot be null.");
     }
 }

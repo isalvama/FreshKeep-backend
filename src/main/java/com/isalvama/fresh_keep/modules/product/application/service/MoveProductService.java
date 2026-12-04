@@ -39,8 +39,8 @@ public class MoveProductService implements MoveProductUseCase {
     private final Clock clock;
     private final ProductMovedExpirationDateCalculatorPort productMovedExpirationDateCalculatorPort;
 
-    @Override
     @Transactional
+    @Override
     public MoveProductResult execute(MoveProductCommand command) {
 
         Product product = productRepositoryPort.findById(ProductId.from(command.productId().toString()))
