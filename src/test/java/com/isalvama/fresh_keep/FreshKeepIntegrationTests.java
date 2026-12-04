@@ -8,8 +8,10 @@ import com.isalvama.fresh_keep.modules.account.application.service.RegisterUserA
 import com.isalvama.fresh_keep.modules.account.infrastructure.persistence.jpa.AccountSpringDataRepository;
 import com.isalvama.fresh_keep.modules.account.infrastructure.web.dto.request.AuthRequest;
 import com.isalvama.fresh_keep.modules.account.domain.model.Account;
+import com.isalvama.fresh_keep.modules.product.application.port.out.ProductStorageSpotHistoryRepositoryPort;
 import com.isalvama.fresh_keep.modules.product.domain.model.ProductType;
 import com.isalvama.fresh_keep.modules.product.application.port.out.ProductMovedExpirationDateCalculatorPort;
+import com.isalvama.fresh_keep.modules.product.infrastructure.exception.ProductStorageSpotHistoryPersistenceException;
 import com.isalvama.fresh_keep.modules.user.domain.model.User;
 import com.isalvama.fresh_keep.modules.user.infrastructure.persistence.jpa.JpaUserRepositoryAdapter;
 import com.isalvama.fresh_keep.shared.domain.value_object.Email;
@@ -39,6 +41,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -60,7 +63,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -1748,6 +1750,23 @@ public class FreshKeepIntegrationTests {
             return id;
         }
 
+        private UUID insertProduct(UUID oldStorageSpotId, LocalDate firstExpDate) {
+            UUID id = UUID.randomUUID();
+            UUID userId = jdbcTemplate.queryForObject(
+                    "SELECT id FROM users WHERE email = ?", UUID.class, EMAIL);
+            jdbcTemplate.update(
+                    "INSERT INTO products (id, name, expiration_date, suggested_storage_spot_id, actual_storage_spot_id, product_type, shopping_receipt_id, price, currency) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    id, "Milk", firstExpDate, oldStorageSpotId, oldStorageSpotId, "DAIRY", shoppingReceiptId, BigDecimal.valueOf(1.5), "USD"
+            );
+            jdbcTemplate.update(
+                    "INSERT INTO product_storage_spot_history (product_id, user_id, new_expiration_date, new_storage_spot_id) "
+                            + "VALUES (?, ?, ?, ?)",
+                    id, userId, firstExpDate, oldStorageSpotId
+            );
+            return id;
+        }
+
         private Instant deletedAtOf(UUID productId) {
             return jdbcTemplate.queryForObject("SELECT deleted_at FROM products WHERE id = ?", Instant.class, productId);
         }
@@ -1758,6 +1777,9 @@ public class FreshKeepIntegrationTests {
 
             @MockitoBean
             private ProductMovedExpirationDateCalculatorPort expirationDateCalculatorPort;
+
+            @MockitoSpyBean
+            private ProductStorageSpotHistoryRepositoryPort spotHistoryRepositoryPort;
 
             @Test
             void shouldMoveProductAndPersistTheNewStorageSpotAndExpirationDate() throws Exception {
@@ -1780,6 +1802,71 @@ public class FreshKeepIntegrationTests {
                         "SELECT actual_storage_spot_id, expiration_date FROM products WHERE id = ?", productId);
                 assertEquals(newStorageSpotId, persistedProduct.get("actual_storage_spot_id"));
                 assertEquals(newExpirationDate, ((java.sql.Date) persistedProduct.get("expiration_date")).toLocalDate());
+            }
+
+            @Test
+            void shouldRecordTheMoveInTheProductStorageSpotHistory() throws Exception {
+                UUID productId = insertProduct(storageSpotId);
+                LocalDate newExpirationDate = LocalDate.now().plusDays(15);
+                org.mockito.Mockito.when(expirationDateCalculatorPort.execute(ArgumentMatchers.any()))
+                        .thenReturn(newExpirationDate);
+
+                mockMvc.perform(MockMvcRequestBuilders.patch(API_PRODUCTS + "/" + productId + "/storage-spot")
+                                .header("Authorization", "Bearer " + userToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(
+                                        new MoveProductRequest(storageSpotId, newStorageSpotId))))
+                        .andExpect(status().isOk());
+
+                UUID moverId = jdbcTemplate.queryForObject(
+                        "SELECT id FROM users WHERE email = ?", UUID.class, EMAIL);
+                Integer historyEntries = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM product_storage_spot_history WHERE product_id = ?",
+                        Integer.class, productId);
+                Map<String, Object> movedEntry = jdbcTemplate.queryForMap(
+                        "SELECT user_id, new_expiration_date FROM product_storage_spot_history "
+                                + "WHERE product_id = ? AND new_storage_spot_id = ?",
+                        productId, newStorageSpotId);
+
+                assertEquals(2, historyEntries.intValue(), "the initial entry plus the one recorded by the move");
+                assertEquals(moverId, movedEntry.get("user_id"));
+                assertEquals(newExpirationDate, ((java.sql.Date) movedEntry.get("new_expiration_date")).toLocalDate());
+            }
+
+            @Test
+            void shouldNotSaveTheMoveWhenHistoryRepositoryThrowsException() throws Exception {
+                LocalDate oldExpDate = LocalDate.of(2026, 12, 3);
+                UUID productId = insertProduct(storageSpotId, oldExpDate);
+                LocalDate newExpirationDate = LocalDate.now().plusDays(15);
+                org.mockito.Mockito.when(expirationDateCalculatorPort.execute(ArgumentMatchers.any()))
+                        .thenReturn(newExpirationDate);
+
+                org.mockito.Mockito.doThrow(ProductStorageSpotHistoryPersistenceException.class).when(spotHistoryRepositoryPort).saveProductMove(ArgumentMatchers.any(), ArgumentMatchers.any());
+
+                mockMvc.perform(MockMvcRequestBuilders.patch(API_PRODUCTS + "/" + productId + "/storage-spot")
+                                .header("Authorization", "Bearer " + userToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(
+                                        new MoveProductRequest(storageSpotId, newStorageSpotId))))
+                        .andExpect(status().isInternalServerError());
+
+                Integer historyEntries = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM product_storage_spot_history WHERE product_id = ?",
+                        Integer.class, productId);
+                Map<String, Object> persistedProductSpotId = jdbcTemplate.queryForMap(
+                        "SELECT actual_storage_spot_id FROM products WHERE id = ?", productId);
+
+                LocalDate persistedProductExpDate = jdbcTemplate.queryForObject(
+                        "SELECT expiration_date FROM products WHERE id = ?", LocalDate.class, productId);
+
+                assert historyEntries != null;
+                assertEquals(1, historyEntries.intValue(), "only the initial entry must remain");
+                assertEquals(storageSpotId, persistedProductSpotId.get("actual_storage_spot_id"),
+                        "the product must not have been moved (transaction rolled back)");
+                assertNotEquals(newExpirationDate, persistedProductSpotId.get("expiration_date"),
+                        "the product must not have changed its expiration date (transaction rolled back)");
+                assertEquals(oldExpDate, persistedProductExpDate,
+                        "the product must not have changed its expiration date (transaction rolled back)");
             }
         }
 
