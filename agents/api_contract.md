@@ -861,7 +861,7 @@ Error body shape (RFC 7807 `ProblemDetail`) is identical to the rest of the API 
 # Product API Contract
 
 Source: `ProductController` (`modules/product/infrastructure/web`), `DeleteProductService`, `DeleteProductsService`,
-`MoveProductService`, `UpdateProductService`, `Product` domain model,
+`MoveProductService`, `MovedProductExpirationDateResolver`, `UpdateProductService`, `Product` domain model,
 `ProductMovedExpirationDateCalculatorPort`/`OllamaProductMovedExpirationDateCalculatorAdapter` (expiration-date
 recalculation on move).
 
@@ -923,10 +923,12 @@ valid no-op that returns the product's current state).
 
 `PATCH /api/v1/products/{id}/storage-spot`
 
-Moves the product to a new storage spot (both spots' spaces must be accessible to the user). As part of the move, the
-product's `expirationDate` is **recalculated by an AI (Ollama) call** seeded with the product's storage-spot history —
-the returned `newExpirationDate` may differ from the product's previous date. This call needs the backend's Ollama
-service to be reachable; AI-side failures surface as real errors (this endpoint has no silent fallback).
+Moves the product to a new storage spot (both spots' spaces must be accessible to the user). For a product that is
+**not yet expired**, the `expirationDate` is **recalculated by an AI (Ollama) call** seeded with the product's
+storage-spot history — the returned `newExpirationDate` may differ from the product's previous date. This call needs
+the backend's Ollama service to be reachable; AI-side failures surface as real errors (this endpoint has no silent
+fallback). An **already-expired** product keeps its `expirationDate`: the AI call is skipped entirely, so the returned
+`newExpirationDate` equals the product's previous date and Ollama does not need to be reachable.
 
 ### Request body (`MoveProductRequest`)
 
@@ -964,6 +966,9 @@ expiration-date recalculation, history entry and persistence are skipped.
 | 500 Internal Server Error | Supporting data (shopping date / storage-spot history / spot info) couldn't be resolved (`MoveProductDataUnavailableException`) | "Application Server Error" |
 | 502 Bad Gateway | The AI call completed but returned an empty/unparseable response (`UnparseableAiResponseException`) | "AI Server Error" |
 | 503 Service Unavailable | The AI call could not be completed (unreachable/unavailable) in a retryable way after retries exhausted (`AiRetryableException`); response includes a `Retry-After` header (seconds) | "AI Server Error" |
+
+The recalculation-related errors (the `500`/`502`/`503` rows above) can only occur for a product that is **not yet
+expired**; moving an already-expired product never touches the AI.
 
 ---
 
