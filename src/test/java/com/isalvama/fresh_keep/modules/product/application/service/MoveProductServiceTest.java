@@ -272,6 +272,26 @@ class MoveProductServiceTest {
         verify(historyRepositoryPort).saveProductMove(product, userId);
     }
 
+    @Test
+    void execute_throwsWhenPersistedProductSpotIdMatchesNewSpotId() {
+        final Product persistedProduct = Product.create(
+                ProductName.from("Milk"), LocalDate.of(2026, 9, 20), StorageSpotId.of(UUID.randomUUID()),
+                ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
+        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
+                oldStorageSpotId.value(), newStorageSpotId.value());
+        when(productRepositoryPort.findById(any())).thenReturn(Optional.of(persistedProduct));
+
+        assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
+
+
+        verify(spaceParticipancyLookUpPort, never()).filterAccessible(any(), any());
+        verify(productShoppingDateLookUpPort, never()).findShoppingDate(any());
+        verify(historyRepositoryPort, never()).findByProductId(any());
+        verify(storageSpotLookUpPort, never()).findByIds(any());
+        verify(productRepositoryPort, never()).save(product);
+        verify(historyRepositoryPort, never()).saveProductMove(product, userId);
+    }
+
     private void givenProductIsAccessible(MoveProductCommand command) {
         when(productRepositoryPort.findById(any())).thenReturn(Optional.of(product));
         when(spaceParticipancyLookUpPort.filterAccessible(command.userId().toString(), Set.of(
