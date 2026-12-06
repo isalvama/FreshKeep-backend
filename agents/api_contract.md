@@ -730,24 +730,25 @@ order, not persistence order.
 
 ### Error responses
 
-| Status | Condition | Body title |
-|--------|-----------|------------|
-| 400 Bad Request | Any field fails bean validation (missing/blank/empty/future date/etc., incl. a missing `manuallyEditedExpirationDate` on any product) | "Validation Error In Body Data" |
-| 400 Bad Request | Malformed/missing JSON body | "Message Not Readable" |
-| 400 Bad Request | `spaceId`/`receiptImageId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
-| 400 Bad Request | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error" |
-| 400 Bad Request | `receiptImageId` does not reference an existing `ReceiptImage` (`NonExistentReceiptImageException`) | "Business Rule Error" |
-| 400 Bad Request | `shoppingReceiptId` does not reference an existing `ShoppingReceipt` (`NonExistentShoppingReceiptException`) | "Business Rule Error" |
-| 400 Bad Request | `shoppingReceiptId`/`receiptImageId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be reprocessed in the requested context") | "Business Rule Error" |
-| 400 Bad Request | Rectified `shoppingDate` still ends up after today, e.g. from clock skew (`InvalidShoppingReceiptException`) | "Business Rule Error" |
-| 400 Bad Request | A product's `productName` has no letter — checked at the domain layer when persisting, not bean-validated (`InvalidProductNameException`) | "Business Rule Error" |
-| 401/403 | Auth failures — see [shared error responses](#shared-error-responses) | — |
-| 409 Conflict | Authenticated user is not a participant of `spaceId` (`SpaceNotAccessibleException`) | "Conflict Error" |
-| 422 Unprocessable Content | AI could not process the image at all (`AiUnprocessableInputException`) | "Unprocessable Ticket Data Error" |
-| 429 Too Many Requests | AI provider rate limit hit (`AiRateLimitedException`) | "AI Rate Limit Exceedance" |
-| 500 Internal Server Error | Unexpected AI-side failure (`TicketProcessingException`) | "Internal AI Server Error" |
-| 502 Bad Gateway | The AI call completed but returned an empty/unparseable response (`UnparseableAiResponseException`) | "AI Server Error" |
-| 503 Service Unavailable | The AI call could not be completed (unreachable/unavailable) in a retryable way after retries exhausted (`AiRetryableException`); response includes a `Retry-After` header (seconds) | "AI Server Error" |
+| Status                    | Condition | Body title                                    |
+|---------------------------|-----------|-----------------------------------------------|
+| 400 Bad Request           | Any field fails bean validation (missing/blank/empty/future date/etc., incl. a missing `manuallyEditedExpirationDate` on any product) | "Validation Error In Body Data"               |
+| 400 Bad Request           | Malformed/missing JSON body | "Message Not Readable"                        |
+| 400 Bad Request           | `spaceId`/`receiptImageId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
+| 400 Bad Request           | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error"                         |
+| 400 Bad Request           | `receiptImageId` does not reference an existing `ReceiptImage` (`NonExistentReceiptImageException`) | "Business Rule Error"                         |
+| 400 Bad Request           | `shoppingReceiptId` does not reference an existing `ShoppingReceipt` (`NonExistentShoppingReceiptException`) | "Business Rule Error"                         |
+| 400 Bad Request           | `shoppingReceiptId`/`receiptImageId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be reprocessed in the requested context") | "Business Rule Error"                         |
+| 409 Bad Request           | The receipt has already been confirmed (`InvalidShoppingReceiptConfirmationException`) | "Conflict Error"                              |
+| 400 Bad Request           | Rectified `shoppingDate` still ends up after today, e.g. from clock skew (`InvalidShoppingReceiptException`) | "Business Rule Error"                         |
+| 400 Bad Request           | A product's `productName` has no letter — checked at the domain layer when persisting, not bean-validated (`InvalidProductNameException`) | "Business Rule Error"                         |
+| 401/403                   | Auth failures — see [shared error responses](#shared-error-responses) | —                                             |
+| 409 Conflict              | Authenticated user is not a participant of `spaceId` (`SpaceNotAccessibleException`) | "Conflict Error"                              |
+| 422 Unprocessable Content | AI could not process the image at all (`AiUnprocessableInputException`) | "Unprocessable Ticket Data Error"             |
+| 429 Too Many Requests     | AI provider rate limit hit (`AiRateLimitedException`) | "AI Rate Limit Exceedance"                    |
+| 500 Internal Server Error | Unexpected AI-side failure (`TicketProcessingException`) | "Internal AI Server Error"                    |
+| 502 Bad Gateway           | The AI call completed but returned an empty/unparseable response (`UnparseableAiResponseException`) | "AI Server Error"                             |
+| 503 Service Unavailable   | The AI call could not be completed (unreachable/unavailable) in a retryable way after retries exhausted (`AiRetryableException`); response includes a `Retry-After` header (seconds) | "AI Server Error"                             |
 
 Note: unlike `processNewShoppingReceipt`, this endpoint has **no fallback** if the AI call fails outright — since its
 whole purpose is re-extraction, an AI failure here surfaces as a real error to the client rather than degrading
@@ -825,19 +826,20 @@ last, with products sharing the same `expirationDate` broken alphabetically by `
 
 ### Error responses
 
-| Status | Condition | Body title |
-|--------|-----------|------------|
-| 400 Bad Request | Any field fails bean validation (missing/blank/empty/future date/etc., incl. a missing `manuallyEditedExpirationDate` on any product) | "Validation Error In Body Data" |
-| 400 Bad Request | Malformed/missing JSON body | "Message Not Readable" |
+| Status          | Condition | Body title                                    |
+|-----------------|-----------|-----------------------------------------------|
+| 400 Bad Request | Any field fails bean validation (missing/blank/empty/future date/etc., incl. a missing `manuallyEditedExpirationDate` on any product) | "Validation Error In Body Data"               |
+| 400 Bad Request | Malformed/missing JSON body | "Message Not Readable"                        |
 | 400 Bad Request | `spaceId`/`receiptImageId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
-| 400 Bad Request | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error" |
-| 400 Bad Request | `receiptImageId` does not reference an existing `ReceiptImage` (`NonExistentReceiptImageException`) | "Business Rule Error" |
-| 400 Bad Request | `shoppingReceiptId` does not reference an existing `ShoppingReceipt` (`NonExistentShoppingReceiptException`) | "Business Rule Error" |
-| 400 Bad Request | `shoppingReceiptId`/`receiptImageId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be confirmed in the requested context") | "Business Rule Error" |
-| 400 Bad Request | `shoppingDate` is after the server's current date (`InvalidShoppingReceiptException`) | "Business Rule Error" |
-| 400 Bad Request | A product's `productName` has no letter — checked at the domain layer when persisting, not bean-validated (`InvalidProductNameException`) | "Business Rule Error" |
-| 401/403 | Auth failures — see [shared error responses](#shared-error-responses) | — |
-| 409 Conflict | Authenticated user is not a participant of `spaceId` (`SpaceNotAccessibleException`) | "Conflict Error" |
+| 400 Bad Request | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error"                         |
+| 400 Bad Request | `receiptImageId` does not reference an existing `ReceiptImage` (`NonExistentReceiptImageException`) | "Business Rule Error"                         |
+| 400 Bad Request | `shoppingReceiptId` does not reference an existing `ShoppingReceipt` (`NonExistentShoppingReceiptException`) | "Business Rule Error"                         |
+| 400 Bad Request | `shoppingReceiptId`/`receiptImageId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be confirmed in the requested context") | "Business Rule Error"                         |
+| 409 Bad Request | The receipt has already been confirmed (`InvalidShoppingReceiptConfirmationException`) | "Conflict Error"                              |
+| 400 Bad Request | `shoppingDate` is after the server's current date (`InvalidShoppingReceiptException`) | "Business Rule Error"                         |
+| 400 Bad Request | A product's `productName` has no letter — checked at the domain layer when persisting, not bean-validated (`InvalidProductNameException`) | "Business Rule Error"                         |
+| 401/403         | Auth failures — see [shared error responses](#shared-error-responses) | —                                             |
+| 409 Conflict    | Authenticated user is not a participant of `spaceId` (`SpaceNotAccessibleException`) | "Conflict Error"                              |
 
 ---
 
