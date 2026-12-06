@@ -7,6 +7,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.Pro
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.ShoppingReceiptRepositoryPort;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.SpaceLookUpPort;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.*;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptConfirmationException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.NonExistentShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceipt;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceiptStatus;
@@ -106,13 +107,30 @@ class ConfirmShoppingReceiptServiceTest {
     }
 
     @Test
+    void execute_throwsInvalidShoppingReceiptConfirmationExceptionWhenReceiptIsAlreadyConfirmed() {
+        ShoppingReceipt shoppingReceipt = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.from(shoppingReceiptId),
+                UserId.from(creatorId),
+                SpaceId.from(spaceId),
+                ReceiptImageId.from(receiptImageId),
+                shoppingDate,
+                storeName,
+                ShoppingReceiptStatus.CONFIRMED);
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(shoppingReceiptId))).thenReturn(Optional.of(shoppingReceipt));
+
+        assertThrows(InvalidShoppingReceiptConfirmationException.class, () -> service.execute(command));
+
+        verifyNoInteractions(extractionDataRectifier, storageSpotSuggestionResolver, productRegistrationPort, spaceLookUpPort);
+        verify(shoppingReceiptRepositoryPort, never()).update(any());
+    }
+
+    @Test
     void execute_throwsNonExistentShoppingReceiptExceptionWhenReceiptDoesNotExist() {
-        when(spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(any())).thenReturn(storageSpots);
         when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(shoppingReceiptId))).thenReturn(Optional.empty());
 
         assertThrows(NonExistentShoppingReceiptException.class, () -> service.execute(command));
 
-        verifyNoInteractions(storageSpotSuggestionResolver, productRegistrationPort);
+        verifyNoInteractions(extractionDataRectifier, storageSpotSuggestionResolver, productRegistrationPort, spaceLookUpPort);
     }
 
     @Test
