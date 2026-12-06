@@ -128,7 +128,7 @@ class MoveProductServiceTest {
     }
 
     @Test
-    void execute_throwsWhenPersistedProductSpotIdMatchesOldSpotId() {
+    void execute_throwsWhenPersistedProductSpotIdDoesNotMatchOldSpotId() {
         final Product persistedProduct = Product.create(
                 ProductName.from("Milk"), LocalDate.of(2026, 9, 20), StorageSpotId.of(UUID.randomUUID()),
                 ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
@@ -137,7 +137,6 @@ class MoveProductServiceTest {
         when(productRepositoryPort.findById(any())).thenReturn(Optional.of(persistedProduct));
 
         assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
-
 
         verify(spaceParticipancyLookUpPort, never()).filterAccessible(any(), any());
         verify(productShoppingDateLookUpPort, never()).findShoppingDate(any());
@@ -149,16 +148,14 @@ class MoveProductServiceTest {
 
     @Test
     void execute_throwsWhenPersistedProductSpotIdMatchesNewSpotId() {
-        final UUID persistedProdSpotId = UUID.randomUUID();
         final Product persistedProduct = Product.create(
-                ProductName.from("Milk"), LocalDate.of(2026, 9, 20), StorageSpotId.of(persistedProdSpotId),
+                ProductName.from("Milk"), LocalDate.of(2026, 9, 20), oldStorageSpotId,
                 ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
         MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), persistedProdSpotId);
+                oldStorageSpotId.value(), oldStorageSpotId.value());
         when(productRepositoryPort.findById(any())).thenReturn(Optional.of(persistedProduct));
 
         assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
-
 
         verify(spaceParticipancyLookUpPort, never()).filterAccessible(any(), any());
         verify(productShoppingDateLookUpPort, never()).findShoppingDate(any());
