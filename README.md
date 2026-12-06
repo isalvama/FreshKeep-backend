@@ -394,7 +394,7 @@ RuntimeException
 │   │   └── ConflictException ────────────────────────────────── 409  "Conflict Error"
 │   │       └── AccountAlreadyExistsException, UserAlreadyExistsException,
 │   │           ProductConcurrentlyModifiedException, ShoppingReceiptAlreadyConfirmedException,
-│   │           SpaceNotAccessibleException, SpaceNotAvailableForParticipantException, InvalidSpaceJoinException
+│   │           SpaceNotAccessibleException, SpaceNotAvailableForParticipantException, InvalidSpaceJoinException, InvalidShoppingReceiptConfirmationException
 │   └── InfrastructureException              (shared/infrastructure/exception) ── 500  "Server Error"
 │       ├── *PersistenceException, ImageStorageException, ExpirationDateCalculationException  500
 │       ├── IdentityMappingException, InvalidResolvedEntitiesException,

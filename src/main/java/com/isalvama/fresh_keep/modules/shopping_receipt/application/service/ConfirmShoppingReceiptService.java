@@ -12,9 +12,11 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.Spa
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.*;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.ConfirmReceiptToRectifyDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.RectifiedReceiptDto;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptConfirmationException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.NonExistentShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceipt;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceiptStatus;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ShoppingReceiptId;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -43,15 +45,15 @@ public class ConfirmShoppingReceiptService implements ConfirmShoppingReceiptUseC
     @Override
     public ShoppingReceiptResult execute(ConfirmShoppingReceiptCommand command) {
 
-        List<StorageSpotDto> storageSpotDtos = spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(
-                GetStorageSpotsDto.create(command.spaceId(), command.creatorId())
-        );
-
         ShoppingReceipt shoppingReceipt = shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))
                 .orElseThrow(() -> new NonExistentShoppingReceiptException("Shopping Receipt with id " + command.shoppingReceiptId() + " does not exist."));
 
         if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getReceiptImageId().toString().equals(command.receiptImageId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
             throw new InvalidShoppingReceiptException("The shopping receipt cannot be confirmed in the requested context.");
+        }
+
+        if (shoppingReceipt.getStatus() == ShoppingReceiptStatus.CONFIRMED){
+            throw new InvalidShoppingReceiptConfirmationException("The shopping receipt with id " + shoppingReceipt.getId() + " has already been confirmed.");
         }
 
         List<ProductExtraction> productExtractions = toProductExtractions(command.products());
@@ -67,6 +69,10 @@ public class ConfirmShoppingReceiptService implements ConfirmShoppingReceiptUseC
             );
             productExtractions = mergeRectifiedProducts(command.products(), rectifiedReceipt.productExtractions());
         }
+
+        List<StorageSpotDto> storageSpotDtos = spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(
+                GetStorageSpotsDto.create(command.spaceId(), command.creatorId())
+        );
 
         List<ProductExtraction> resolvedProductExtractions = storageSpotSuggestionResolver.resolve(productExtractions, storageSpotDtos);
 

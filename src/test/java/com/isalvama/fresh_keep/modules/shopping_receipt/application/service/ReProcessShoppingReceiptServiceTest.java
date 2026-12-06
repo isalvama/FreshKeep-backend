@@ -7,6 +7,9 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.*;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.*;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.ProcessReceiptToRectifyDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.RectifiedReceiptDto;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptConfirmationException;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptException;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.NonExistentShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ReceiptImage;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceipt;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceiptStatus;
@@ -151,15 +154,126 @@ class ReProcessShoppingReceiptServiceTest {
     }
 
     @Test
+    void execute_throwsNonExistentShoppingReceiptExceptionWhenShoppingReceiptDoesNotExist() {
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.empty());
+
+        assertThrows(NonExistentShoppingReceiptException.class, () -> service.execute(command));
+
+        verifyNoInteractions(receiptImageRepositoryPort, spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
+                storageSpotSuggestionResolver, productRegistrationPort);
+
+        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
+        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
+    }
+
+    @Test
+    void execute_throwsInvalidShoppingReceiptExceptionWhenCreatorIdDoesNotMatch() {
+
+        final ShoppingReceipt shoppingReceiptWithDifCreatorId = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.from(shoppingReceiptId),
+                UserId.create(),
+                SpaceId.from(spaceId),
+                ReceiptImageId.from(receiptImageId),
+                shoppingDate,
+                storeName,
+                ShoppingReceiptStatus.DRAFT
+        );
+
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.of(shoppingReceiptWithDifCreatorId));
+
+        assertThrows(InvalidShoppingReceiptException.class, () -> service.execute(command));
+
+        verifyNoInteractions(receiptImageRepositoryPort, spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
+                storageSpotSuggestionResolver, productRegistrationPort);
+
+        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
+        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
+    }
+
+    @Test
+    void execute_throwsInvalidShoppingReceiptExceptionWhenSpaceIdDoesNotMatch() {
+
+        final ShoppingReceipt shoppingReceiptWithDifCreatorId = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.from(shoppingReceiptId),
+                UserId.from(creatorId),
+                SpaceId.create(),
+                ReceiptImageId.from(receiptImageId),
+                shoppingDate,
+                storeName,
+                ShoppingReceiptStatus.DRAFT
+        );
+
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.of(shoppingReceiptWithDifCreatorId));
+
+        assertThrows(InvalidShoppingReceiptException.class, () -> service.execute(command));
+
+        verifyNoInteractions(receiptImageRepositoryPort, spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
+                storageSpotSuggestionResolver, productRegistrationPort);
+
+        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
+        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
+    }
+
+    @Test
+    void execute_throwsInvalidShoppingReceiptExceptionWhenReceiptImageIdDoesNotMatch() {
+
+        final ShoppingReceipt shoppingReceiptWithDifCreatorId = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.from(shoppingReceiptId),
+                UserId.from(creatorId),
+                SpaceId.from(spaceId),
+                ReceiptImageId.create(),
+                shoppingDate,
+                storeName,
+                ShoppingReceiptStatus.DRAFT
+        );
+
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.of(shoppingReceiptWithDifCreatorId));
+
+        assertThrows(InvalidShoppingReceiptException.class, () -> service.execute(command));
+
+        verifyNoInteractions(receiptImageRepositoryPort, spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
+                storageSpotSuggestionResolver, productRegistrationPort);
+
+        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
+        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
+    }
+
+    @Test
+    void execute_throwsInvalidShoppingReceiptConfirmationExceptionWhenReceiptImageIdDoesNotMatch() {
+
+        final ShoppingReceipt shoppingReceiptWithDifCreatorId = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.from(shoppingReceiptId),
+                UserId.from(creatorId),
+                SpaceId.from(spaceId),
+                ReceiptImageId.from(receiptImageId),
+                shoppingDate,
+                storeName,
+                ShoppingReceiptStatus.CONFIRMED
+        );
+
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.of(shoppingReceiptWithDifCreatorId));
+
+        assertThrows(InvalidShoppingReceiptConfirmationException.class, () -> service.execute(command));
+
+        verifyNoInteractions(receiptImageRepositoryPort, spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
+                storageSpotSuggestionResolver, productRegistrationPort);
+
+        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
+        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
+    }
+
+    @Test
     void execute_throwsNonExistentReceiptImageExceptionWhenReceiptImageDoesNotExist() {
-        when(spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(any())).thenReturn(storageSpots);
-        when(productCategoriesLookUpPort.getProductTypesAndMoneyCurrencyConstNames()).thenReturn(categories);
+        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.of(shoppingReceipt));
         when(receiptImageRepositoryPort.findById(ReceiptImageId.from(receiptImageId))).thenReturn(Optional.empty());
 
         assertThrows(NonExistentReceiptImageException.class, () -> service.execute(command));
 
-        verifyNoInteractions(imageStoragePort, languageResolver, aiShoppingReceiptProcessorPort, extractionDataRectifier,
-                storageSpotSuggestionResolver, shoppingReceiptRepositoryPort, productRegistrationPort);
+        verifyNoInteractions(spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
+                storageSpotSuggestionResolver, productRegistrationPort);
+
+        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
+        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
     }
 
     @Test

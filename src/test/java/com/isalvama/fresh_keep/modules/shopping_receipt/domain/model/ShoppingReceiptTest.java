@@ -1,5 +1,6 @@
 package com.isalvama.fresh_keep.modules.shopping_receipt.domain.model;
 
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptConfirmationException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ReceiptImageId;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ShoppingReceiptId;
@@ -118,6 +119,46 @@ class ShoppingReceiptTest {
                 () -> ShoppingReceipt.reconstitute(id, CREATOR_ID, SPACE_ID, null, purchaseDate, STORE_NAME, DRAFT));
         assertThrows(InvalidShoppingReceiptException.class,
                 () -> ShoppingReceipt.reconstitute(id, CREATOR_ID, SPACE_ID, RECEIPT_IMAGE_ID, null, STORE_NAME, DRAFT));
+    }
+
+    @Test
+    void confirm_marksTheReceiptAsConfirmedAndUpdatesPurchaseDateAndStoreName() {
+        ShoppingReceipt shoppingReceipt = ShoppingReceipt.createDraft(
+                CREATOR_ID, SPACE_ID, RECEIPT_IMAGE_ID, LocalDate.now(CLOCK), STORE_NAME, CLOCK);
+        LocalDate correctedPurchaseDate = LocalDate.now(CLOCK).minusDays(2);
+
+        shoppingReceipt.confirm(correctedPurchaseDate, "Carrefour");
+
+        assertEquals(ShoppingReceiptStatus.CONFIRMED, shoppingReceipt.getStatus());
+        assertEquals(correctedPurchaseDate, shoppingReceipt.getPurchaseDate());
+        assertEquals("Carrefour", shoppingReceipt.getStoreName());
+    }
+
+    @Test
+    void confirm_throwsInvalidShoppingReceiptConfirmationExceptionWhenAlreadyConfirmed() {
+        LocalDate originalPurchaseDate = LocalDate.now(CLOCK).minusDays(2);
+        ShoppingReceipt shoppingReceipt = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.create(), CREATOR_ID, SPACE_ID, RECEIPT_IMAGE_ID,
+                originalPurchaseDate, STORE_NAME, ShoppingReceiptStatus.CONFIRMED);
+
+        assertThrows(InvalidShoppingReceiptConfirmationException.class,
+                () -> shoppingReceipt.confirm(LocalDate.now(CLOCK), "Carrefour"));
+
+        assertEquals(ShoppingReceiptStatus.CONFIRMED, shoppingReceipt.getStatus());
+        assertEquals(originalPurchaseDate, shoppingReceipt.getPurchaseDate());
+        assertEquals(STORE_NAME, shoppingReceipt.getStoreName());
+    }
+
+    @Test
+    void confirm_throwsInvalidShoppingReceiptExceptionWhenPurchaseDateIsNull() {
+        ShoppingReceipt shoppingReceipt = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.create(), CREATOR_ID, SPACE_ID, RECEIPT_IMAGE_ID,
+                LocalDate.now(CLOCK), STORE_NAME, DRAFT);
+
+        assertThrows(InvalidShoppingReceiptException.class,
+                () -> shoppingReceipt.confirm(null, STORE_NAME));
+
+        assertEquals(DRAFT, shoppingReceipt.getStatus());
     }
 
     @Test

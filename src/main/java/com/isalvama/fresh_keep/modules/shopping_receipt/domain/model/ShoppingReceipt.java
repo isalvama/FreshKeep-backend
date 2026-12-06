@@ -1,5 +1,6 @@
 package com.isalvama.fresh_keep.modules.shopping_receipt.domain.model;
 
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptConfirmationException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ReceiptImageId;
 import com.isalvama.fresh_keep.modules.space.domain.model.value_object.SpaceId;
@@ -65,6 +66,10 @@ public class ShoppingReceipt {
     }
 
     public void confirm(LocalDate purchaseDate, String storeName) {
+        if (this.status == ShoppingReceiptStatus.CONFIRMED){
+            throw new InvalidShoppingReceiptConfirmationException("The shopping receipt with id " + this.getId() + " has already been confirmed.");
+        }
+
         this.purchaseDate = validateNotNull(purchaseDate, "purchaseDate");
         this.storeName = storeName;
         this.status = ShoppingReceiptStatus.CONFIRMED;
