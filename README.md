@@ -4,7 +4,7 @@ Spring Boot 4 (Java 21) backend for Fresh Keep.
 
 ## Product goal & problem it solves
 
-Households lose track of what they've bought: receipts get thrown away, expiration dates on packaging are illegible or forgotten, and products end up discarded unopened because nobody remembers they're there. Fresh Keep lets a household ("space") photograph a shopping receipt and have AI extract each product and its storage spot and expiration date automatically, instead of entering everything by hand. From there, products can be moved between storage spots (fridge, freezer, pantry...), with the expiration date re-estimated by AI on each move, so the household always has an accurate view of what's in storage and what's close to expiring — the goal is fewer forgotten products and less food waste.
+Households lose track of what they've bought: receipts get thrown away, expiration dates on packaging are illegible or forgotten, and products end up discarded unopened because nobody remembers they're there. Fresh Keep lets a household ("space") photograph a shopping receipt and have AI extract each product and its storage spot and expiration date automatically, instead of entering everything by hand. From there, products can be moved between storage spots (fridge, freezer, pantry...), with the expiration date re-estimated by AI whenever a still-edible product is moved, so the household always has an accurate view of what's in storage and what's close to expiring — the goal is fewer forgotten products and less food waste.
 
 ## Implemented features
 
@@ -110,7 +110,7 @@ As a result, any `Product`, `Space` or `ShoppingReceipt` instance in memory is v
 State changes are expressed as intention-revealing methods on the root that enforce the business rules, rather than setters orchestrated by a service:
 
 - **`Product.updateStorageSpot(newStorageSpotId, newExpirationDate, clock)`** — moving a product changes its storage spot and adopts the AI-recalculated expiration date, with two rules:
-  - an **already-expired product keeps its expiration date** (moving it to the freezer doesn't make it fresh again);
+  - an **already-expired product keeps its expiration date** (moving it to the freezer doesn't make it fresh again) — `MoveProductService` skips the AI call entirely in this case and only calls `Product.updateStorageSpotWhenExpired(...)`;
   - a recalculated date in the past is **clamped to today**.
   
   `updateStorageSpotWhenExpired` and `isExpired(clock)` support the same flow.
@@ -267,7 +267,7 @@ AI is just another outbound dependency. The application layer of `shopping_recei
 |---|---|---|---|---|
 | `shopping_receipt` · `AiShoppingReceiptProcessorPort` | `shopping_receipt_processor/GenAiShoppingReceiptProcessorAdapter` | Google GenAI (`gemini-3.6-flash`, temperature `0.1`) | `ProcessNewShoppingReceiptService`, `ReProcessShoppingReceiptService` | Read the receipt **image** and extract store, purchase date and products (`process`), or re-examine only the products flagged as wrong (`reprocess`) |
 | `shopping_receipt` · `AiReceiptExtractionReviewerPort` | `receipt_extraction_reviewer/OllamaReceiptExtractionReviewerAdapter` | Ollama (`llama3.1:latest`, local) | `ProcessNewShoppingReceiptService` | Review the extraction as **text** and flag implausible products (garbled name, wrong shelf life, wrong storage spot/type, odd price) |
-| `product` · `ProductMovedExpirationDateCalculatorPort` | `product_moved_expiration_date_calculator/OllamaProductMovedExpirationDateCalculatorAdapter` | Ollama (`llama3.1:latest`, local) | `MoveProductService` | Recalculate a product's expiration date when it's moved to another storage spot, given its spot history |
+| `product` · `ProductMovedExpirationDateCalculatorPort` | `product_moved_expiration_date_calculator/OllamaProductMovedExpirationDateCalculatorAdapter` | Ollama (`llama3.1:latest`, local) | `MovedProductExpirationDateResolver` (called from `MoveProductService` only for products that are not yet expired) | Recalculate a product's expiration date when it's moved to another storage spot, given its spot history |
 
 **Why two providers.** Receipt extraction is the hard, multimodal task: it needs a vision model that can read crumpled, abbreviated receipt lines (`YOG.NAT.X4` → "Plain yogurt"). That's Gemini. Reviewing an extraction and recalculating a date are text-only reasoning over data the backend already has. Those run on a local Ollama model, with no API cost and no rate limits. Because the services only see ports, swapping a provider means writing a new adapter. No service changes.
 
@@ -315,7 +315,7 @@ The three adapters combine into a two-model check on receipt extraction:
 3. **Review (Ollama).** The cleaned extraction goes to `review(...)`. The reviewer is told to *catch mistakes, not redo the extraction*, and to flag a product only when it's clearly wrong. It returns the flagged products by `productIndex`, each with a one-sentence reason written for the end user. **The review is best-effort**: if the reviewer fails with any `InfrastructureException` (Ollama down, unparseable answer...), the service logs a warning and continues with no flags. A missing local model never blocks a receipt upload.
 4. **Re-extract (Gemini).** The draft and its flagged products are returned to the client. Once the user has checked the draft, `ReProcessShoppingReceiptService` calls `reprocess(...)` with the stored image, the full previous extraction and the flagged products. The prompt tells Gemini to re-derive only the flagged products, copy the rest unchanged (fixing only invalid spot IDs), and not add, remove or reorder anything. The result goes through the same rectifier/resolver, then the products are registered through `ProductRegistrationPort`.
 
-Moving a product is a single call: `MoveProductService` gathers the product, its purchase date (`ProductShoppingDateLookUpPort`), its full spot history and the old/new spots (`StorageSpotLookUpPort`), then calls the calculator. The prompt carries domain rules, e.g. colder spot → longer shelf life, warmer → shorter, never reset the clock (adjust from the latest expiration date), never return a date in the past unless the product has already expired. The returned date is passed to `Product.updateStorageSpot(...)`, so the aggregate still enforces its own invariants.
+Moving a product delegates the recalculation to `MovedProductExpirationDateResolver`, which gathers the product's purchase date (`ProductShoppingDateLookUpPort`), its full spot history and the old/new spots (`StorageSpotLookUpPort`), then calls the calculator. The prompt carries domain rules, e.g. colder spot → longer shelf life, warmer → shorter, never reset the clock (adjust from the latest expiration date), never return a date in the past unless the product has already expired. The returned date is passed to `Product.updateStorageSpot(...)`, so the aggregate still enforces its own invariants. For an **already-expired** product the resolver — and therefore the AI — is never invoked: `MoveProductService` only calls `Product.updateStorageSpotWhenExpired(...)`, keeping the existing date.
 
 #### Response validation
 

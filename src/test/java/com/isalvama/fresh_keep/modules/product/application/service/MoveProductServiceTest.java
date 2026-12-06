@@ -1,12 +1,12 @@
 package com.isalvama.fresh_keep.modules.product.application.service;
 
+import com.isalvama.fresh_keep.modules.product.application.exception.MoveProductDataUnavailableException;
 import com.isalvama.fresh_keep.modules.product.application.port.in.command.MoveProductCommand;
 import com.isalvama.fresh_keep.modules.product.application.port.in.result.MoveProductResult;
-import com.isalvama.fresh_keep.modules.product.application.port.out.*;
-import com.isalvama.fresh_keep.modules.product.application.port.out.dto.ProductMovedDto;
-import com.isalvama.fresh_keep.modules.product.application.port.out.dto.StorageSpotInfoDto;
-import com.isalvama.fresh_keep.modules.product.application.service.dto.ProductMove;
-import com.isalvama.fresh_keep.modules.product.application.exception.MoveProductDataUnavailableException;
+import com.isalvama.fresh_keep.modules.product.application.port.out.ProductRepositoryPort;
+import com.isalvama.fresh_keep.modules.product.application.port.out.ProductStorageSpotHistoryRepositoryPort;
+import com.isalvama.fresh_keep.modules.product.application.port.out.SpaceParticipancyLookUpPort;
+import com.isalvama.fresh_keep.modules.product.application.service.dto.MovedProductExpirationDateResolverDto;
 import com.isalvama.fresh_keep.modules.product.domain.exception.InvalidProductMoveException;
 import com.isalvama.fresh_keep.modules.product.domain.exception.NonExistentProductException;
 import com.isalvama.fresh_keep.modules.product.domain.model.Product;
@@ -29,9 +29,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -45,10 +43,8 @@ class MoveProductServiceTest {
 
     @Mock private ProductRepositoryPort productRepositoryPort;
     @Mock private SpaceParticipancyLookUpPort spaceParticipancyLookUpPort;
-    @Mock private ProductShoppingDateLookUpPort productShoppingDateLookUpPort;
     @Mock private ProductStorageSpotHistoryRepositoryPort historyRepositoryPort;
-    @Mock private StorageSpotLookUpPort storageSpotLookUpPort;
-    @Mock private ProductMovedExpirationDateCalculatorPort expirationDateCalculatorPort;
+    @Mock private MovedProductExpirationDateResolver movedProductExpirationDateResolver;
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-16T10:00:00Z"), ZoneOffset.UTC);
     private final UUID userId = UUID.randomUUID();
@@ -57,33 +53,20 @@ class MoveProductServiceTest {
     private final Product product = Product.create(
             ProductName.from("Milk"), LocalDate.of(2026, 9, 20), oldStorageSpotId,
             ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
-    private final ProductMove initialMove = new ProductMove(
-            userId.toString(), oldStorageSpotId.toString(),
-            LocalDateTime.of(2026, 9, 2, 10, 0), LocalDate.of(2026, 9, 20));
     private MoveProductService service;
 
     @BeforeEach
     void setUp() {
         service = new MoveProductService(productRepositoryPort, spaceParticipancyLookUpPort,
-                productShoppingDateLookUpPort, historyRepositoryPort, storageSpotLookUpPort,
-                clock, expirationDateCalculatorPort);
+                historyRepositoryPort, clock, movedProductExpirationDateResolver);
     }
 
     @Test
     void execute_movesTheProductAndReturnsTheUpdatedValues() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
+        MoveProductCommand command = command();
         LocalDate newExpirationDate = LocalDate.of(2026, 9, 25);
-        when(productRepositoryPort.findById(any())).thenReturn(Optional.of(product));
-        when(spaceParticipancyLookUpPort.filterAccessible(eq(userId.toString()), any()))
-                .thenReturn(Set.of(oldStorageSpotId.toString(), newStorageSpotId.toString()));
-        when(productShoppingDateLookUpPort.findShoppingDate(product.getShoppingReceiptId().toString()))
-                .thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(product.getId())).thenReturn(List.of(initialMove));
-        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
-                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE"),
-                StorageSpotInfoDto.create(newStorageSpotId.toString(), "Freezer", "FREEZER")));
-        when(expirationDateCalculatorPort.execute(any(ProductMovedDto.class))).thenReturn(newExpirationDate);
+        givenProductIsAccessible(command);
+        when(movedProductExpirationDateResolver.recalculate(any())).thenReturn(newExpirationDate);
 
         MoveProductResult result = service.execute(command);
 
@@ -98,75 +81,26 @@ class MoveProductServiceTest {
     }
 
     @Test
-    void execute_providesProductContextToTheExpirationDateCalculator() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
-        when(productRepositoryPort.findById(any())).thenReturn(Optional.of(product));
-        when(spaceParticipancyLookUpPort.filterAccessible(any(), any())).thenReturn(
-                Set.of(oldStorageSpotId.toString(), newStorageSpotId.toString()));
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of(initialMove));
-        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
-                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE"),
-                StorageSpotInfoDto.create(newStorageSpotId.toString(), "Freezer", "FREEZER")));
-        when(expirationDateCalculatorPort.execute(any())).thenReturn(LocalDate.of(2026, 9, 25));
+    void execute_passesCorrectDataToTheResolver() {
+        MoveProductCommand command = command();
+        givenProductIsAccessible(command);
+        when(movedProductExpirationDateResolver.recalculate(any())).thenReturn(LocalDate.of(2026, 9, 25));
 
         service.execute(command);
 
-        ArgumentCaptor<ProductMovedDto> captor = ArgumentCaptor.forClass(ProductMovedDto.class);
-        verify(expirationDateCalculatorPort).execute(captor.capture());
+        ArgumentCaptor<MovedProductExpirationDateResolverDto> captor =
+                ArgumentCaptor.forClass(MovedProductExpirationDateResolverDto.class);
+        verify(movedProductExpirationDateResolver).recalculate(captor.capture());
+        MovedProductExpirationDateResolverDto recalculated = captor.getValue();
+        assertSame(product, recalculated.product());
+        assertEquals(oldStorageSpotId.toString(), recalculated.oldSpotId());
+        assertEquals(newStorageSpotId.toString(), recalculated.newSpotId());
         verify(productRepositoryPort).save(product);
         verify(historyRepositoryPort).saveProductMove(product, userId);
-        ProductMovedDto moved = captor.getValue();
-        assertEquals("Milk", moved.productName());
-        assertEquals("DAIRY", moved.productType());
-        assertEquals(oldStorageSpotId.toString(), moved.oldStorageSpotInfo().id());
-        assertEquals(newStorageSpotId.toString(), moved.newStorageSpotInfo().id());
-        assertEquals(1, moved.productChanges().size());
-        assertEquals("Fridge", moved.productChanges().getFirst().newStorageSpotName());
-        assertSame(clock, moved.clock());
     }
 
     @Test
-    void execute_throwsWhenPersistedProductSpotIdDoesNotMatchOldSpotId() {
-        final Product persistedProduct = Product.create(
-                ProductName.from("Milk"), LocalDate.of(2026, 9, 20), StorageSpotId.of(UUID.randomUUID()),
-                ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                UUID.randomUUID(), UUID.randomUUID());
-        when(productRepositoryPort.findById(any())).thenReturn(Optional.of(persistedProduct));
-
-        assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
-
-        verify(spaceParticipancyLookUpPort, never()).filterAccessible(any(), any());
-        verify(productShoppingDateLookUpPort, never()).findShoppingDate(any());
-        verify(historyRepositoryPort, never()).findByProductId(any());
-        verify(storageSpotLookUpPort, never()).findByIds(any());
-        verify(productRepositoryPort, never()).save(product);
-        verify(historyRepositoryPort, never()).saveProductMove(product, userId);
-    }
-
-    @Test
-    void execute_throwsWhenPersistedProductSpotIdMatchesNewSpotId() {
-        final Product persistedProduct = Product.create(
-                ProductName.from("Milk"), LocalDate.of(2026, 9, 20), oldStorageSpotId,
-                ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), oldStorageSpotId.value());
-        when(productRepositoryPort.findById(any())).thenReturn(Optional.of(persistedProduct));
-
-        assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
-
-        verify(spaceParticipancyLookUpPort, never()).filterAccessible(any(), any());
-        verify(productShoppingDateLookUpPort, never()).findShoppingDate(any());
-        verify(historyRepositoryPort, never()).findByProductId(any());
-        verify(storageSpotLookUpPort, never()).findByIds(any());
-        verify(productRepositoryPort, never()).save(product);
-        verify(historyRepositoryPort, never()).saveProductMove(product, userId);
-    }
-
-    @Test
-    void execute_keepsTheOriginalExpirationDateUnchangedWhenTheProductIsAlreadyExpired() {
+    void execute_doesNotRecalculateExpirationDateWhenTheProductIsAlreadyExpired() {
         Product expiredProduct = Product.create(
                 ProductName.from("Milk"), LocalDate.of(2026, 9, 10), oldStorageSpotId,
                 ProductType.DAIRY, ShoppingReceiptId.create(), Money.from(BigDecimal.valueOf(1.5), "USD"));
@@ -175,14 +109,6 @@ class MoveProductServiceTest {
         when(productRepositoryPort.findById(any())).thenReturn(Optional.of(expiredProduct));
         when(spaceParticipancyLookUpPort.filterAccessible(any(), any()))
                 .thenReturn(Set.of(oldStorageSpotId.toString(), newStorageSpotId.toString()));
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of(initialMove));
-        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
-                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE"),
-                StorageSpotInfoDto.create(newStorageSpotId.toString(), "Freezer", "FREEZER")));
-        // Even if the AI "revives" the product with a future date, an already-expired product's
-        // expirationDate must never change as a result of a move.
-        when(expirationDateCalculatorPort.execute(any())).thenReturn(LocalDate.of(2026, 9, 25));
 
         MoveProductResult result = service.execute(command);
 
@@ -190,21 +116,16 @@ class MoveProductServiceTest {
         assertEquals(LocalDate.of(2026, 9, 10), result.newExpirationDate());
         assertEquals(newStorageSpotId, expiredProduct.getActualStorageSpotId());
         assertEquals(LocalDate.of(2026, 9, 10), expiredProduct.getExpirationDate());
+        verifyNoInteractions(movedProductExpirationDateResolver);
         verify(productRepositoryPort).save(expiredProduct);
         verify(historyRepositoryPort).saveProductMove(expiredProduct, userId);
     }
 
     @Test
-    void execute_clampsToTodayWhenTheCalculatorReturnsAPastDateForANotYetExpiredProduct() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
+    void execute_clampsToTodayWhenTheResolverReturnsAPastDateForANotYetExpiredProduct() {
+        MoveProductCommand command = command();
         givenProductIsAccessible(command);
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of(initialMove));
-        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
-                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE"),
-                StorageSpotInfoDto.create(newStorageSpotId.toString(), "Freezer", "FREEZER")));
-        when(expirationDateCalculatorPort.execute(any())).thenReturn(LocalDate.of(2026, 9, 1));
+        when(movedProductExpirationDateResolver.recalculate(any())).thenReturn(LocalDate.of(2026, 9, 1));
 
         MoveProductResult result = service.execute(command);
 
@@ -214,93 +135,74 @@ class MoveProductServiceTest {
 
     @Test
     void execute_throwsWhenProductDoesNotExist() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
+        MoveProductCommand command = command();
         when(productRepositoryPort.findById(any())).thenReturn(Optional.empty());
 
         assertThrows(NonExistentProductException.class, () -> service.execute(command));
 
-        verifyNoInteractions(spaceParticipancyLookUpPort, expirationDateCalculatorPort);
+        verifyNoInteractions(spaceParticipancyLookUpPort, movedProductExpirationDateResolver);
+        verify(productRepositoryPort, never()).save(any());
+        verify(historyRepositoryPort, never()).saveProductMove(any(), any());
     }
 
     @Test
     void execute_throwsWhenEitherStorageSpotIsNotAccessible() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
+        MoveProductCommand command = command();
         when(productRepositoryPort.findById(any())).thenReturn(Optional.of(product));
-        when(spaceParticipancyLookUpPort.filterAccessible(any(), any())).thenReturn(Set.of(oldStorageSpotId.toString()));
+        when(spaceParticipancyLookUpPort.filterAccessible(any(), any()))
+                .thenReturn(Set.of(oldStorageSpotId.toString()));
 
         assertThrows(SpaceNotAccessibleException.class, () -> service.execute(command));
 
-        verifyNoInteractions(productShoppingDateLookUpPort, historyRepositoryPort,
-                storageSpotLookUpPort, expirationDateCalculatorPort);
+        verifyNoInteractions(movedProductExpirationDateResolver);
         verify(productRepositoryPort, never()).save(any());
+        verify(historyRepositoryPort, never()).saveProductMove(any(), any());
     }
 
     @Test
     void execute_throwsWhenOldStorageSpotDoesNotMatchTheProductLocation() {
-        StorageSpotId differentOldStorageSpotId = StorageSpotId.create();
         MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                differentOldStorageSpotId.value(), newStorageSpotId.value());
+                StorageSpotId.create().value(), newStorageSpotId.value());
         when(productRepositoryPort.findById(any())).thenReturn(Optional.of(product));
 
         assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
 
-        verifyNoInteractions(spaceParticipancyLookUpPort, productShoppingDateLookUpPort,
-                historyRepositoryPort, storageSpotLookUpPort, expirationDateCalculatorPort);
+        verifyNoInteractions(spaceParticipancyLookUpPort, movedProductExpirationDateResolver);
+        verify(productRepositoryPort, never()).save(any());
+        verify(historyRepositoryPort, never()).saveProductMove(any(), any());
     }
 
     @Test
-    void execute_throwsWhenShoppingDateIsUnavailable() {
+    void execute_throwsWhenPersistedProductSpotIdMatchesNewSpotId() {
         MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
-        givenProductIsAccessible(command);
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.empty());
+                oldStorageSpotId.value(), oldStorageSpotId.value());
+        when(productRepositoryPort.findById(any())).thenReturn(Optional.of(product));
 
-        assertThrows(MoveProductDataUnavailableException.class, () -> service.execute(command));
+        assertThrows(InvalidProductMoveException.class, () -> service.execute(command));
 
-        verifyNoInteractions(historyRepositoryPort, storageSpotLookUpPort, expirationDateCalculatorPort);
+        verifyNoInteractions(spaceParticipancyLookUpPort, movedProductExpirationDateResolver);
+        verify(productRepositoryPort, never()).save(any());
+        verify(historyRepositoryPort, never()).saveProductMove(any(), any());
     }
 
     @Test
-    void execute_throwsWhenProductHistoryIsEmpty() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
+    void execute_propagatesTheExceptionThrownByTheResolver() {
+        MoveProductCommand command = command();
         givenProductIsAccessible(command);
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of());
+        when(movedProductExpirationDateResolver.recalculate(any()))
+                .thenThrow(new MoveProductDataUnavailableException("Unable to recalculate"));
 
         assertThrows(MoveProductDataUnavailableException.class, () -> service.execute(command));
 
-        verifyNoInteractions(storageSpotLookUpPort, expirationDateCalculatorPort);
-    }
-
-    @Test
-    void execute_throwsWhenStorageSpotInformationIsIncomplete() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
-        givenProductIsAccessible(command);
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of(initialMove));
-        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
-                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE")));
-
-        assertThrows(MoveProductDataUnavailableException.class, () -> service.execute(command));
-
-        verifyNoInteractions(expirationDateCalculatorPort);
+        verify(productRepositoryPort, never()).save(any());
+        verify(historyRepositoryPort, never()).saveProductMove(any(), any());
     }
 
     @Test
     void execute_propagatesTheHistoryPersistenceExceptionWhenTheMoveCannotBeRecorded() {
-        MoveProductCommand command = new MoveProductCommand(userId, product.getId().value(),
-                oldStorageSpotId.value(), newStorageSpotId.value());
+        MoveProductCommand command = command();
         givenProductIsAccessible(command);
-        when(productShoppingDateLookUpPort.findShoppingDate(any())).thenReturn(Optional.of(LocalDate.of(2026, 9, 1)));
-        when(historyRepositoryPort.findByProductId(any())).thenReturn(List.of(initialMove));
-        when(storageSpotLookUpPort.findByIds(any())).thenReturn(List.of(
-                StorageSpotInfoDto.create(oldStorageSpotId.toString(), "Fridge", "FRIDGE"),
-                StorageSpotInfoDto.create(newStorageSpotId.toString(), "Freezer", "FREEZER")));
-        when(expirationDateCalculatorPort.execute(any())).thenReturn(LocalDate.of(2026, 9, 25));
+        when(movedProductExpirationDateResolver.recalculate(any())).thenReturn(LocalDate.of(2026, 9, 25));
         doThrow(new ProductStorageSpotHistoryPersistenceException("Error occurred"))
                 .when(historyRepositoryPort).saveProductMove(any(), any());
 
@@ -308,6 +210,11 @@ class MoveProductServiceTest {
 
         verify(productRepositoryPort).save(product);
         verify(historyRepositoryPort).saveProductMove(product, userId);
+    }
+
+    private MoveProductCommand command() {
+        return new MoveProductCommand(userId, product.getId().value(),
+                oldStorageSpotId.value(), newStorageSpotId.value());
     }
 
     private void givenProductIsAccessible(MoveProductCommand command) {
