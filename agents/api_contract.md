@@ -932,8 +932,12 @@ service to be reachable; AI-side failures surface as real errors (this endpoint 
 
 | Field               | Type            | Constraints |
 |---------------------|-----------------|-------------|
-| `oldStorageSpotId`  | string (UUID)   | required — must match the product's **current** storage spot (`InvalidProductMoveException` → 400 otherwise, despite the exception's "same spot" wording) |
-| `newStorageSpotId`  | string (UUID)   | required — the destination spot |
+| `oldStorageSpotId`  | string (UUID)   | required — must match the product's **current** storage spot (`InvalidProductMoveException` → 400 otherwise) |
+| `newStorageSpotId`  | string (UUID)   | required — the destination spot; must differ from the product's **current** storage spot (`InvalidProductMoveException` → 400 otherwise) |
+
+Sending a move whose `newStorageSpotId` equals the product's current storage spot is rejected up front with
+`InvalidProductMoveException` (400, "Business Rule Error") — it is a no-op move and is **not** processed, so the
+expiration-date recalculation, history entry and persistence are skipped.
 
 ### Success response — `200 OK`
 
@@ -952,6 +956,7 @@ service to be reachable; AI-side failures surface as real errors (this endpoint 
 | 400 Bad Request | `oldStorageSpotId`/`newStorageSpotId` missing, or `id` path variable not a valid UUID | "Validation Error In Body Data" / "Validation Error in Parameter" |
 | 400 Bad Request | Product does not exist (`NonExistentProductException`) | "Business Rule Error" |
 | 400 Bad Request | `oldStorageSpotId` doesn't match the product's current spot (`InvalidProductMoveException`) | "Business Rule Error" |
+| 400 Bad Request | `newStorageSpotId` equals the product's current spot, i.e. a no-op move (`InvalidProductMoveException`) — rejected before any recalculation/history/persistence | "Business Rule Error" |
 | 401 Unauthorized | No `Authorization` header, or an invalid/malformed/expired bearer token | "Unauthorized" |
 | 403 Forbidden | Valid token, but the account does not have the `USER` role | "Forbidden" |
 | 409 Conflict | User is not a participant of the old/new spot's space(s) (`SpaceNotAccessibleException`) | "Conflict Error" |
