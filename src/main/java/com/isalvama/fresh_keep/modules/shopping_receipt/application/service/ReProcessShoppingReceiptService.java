@@ -10,11 +10,13 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.*;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.*;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.ProcessReceiptToRectifyDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.RectifiedReceiptDto;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptConfirmationException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.NonExistentShoppingReceiptException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ReceiptImage;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceipt;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.NonExistentReceiptImageException;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceiptStatus;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ReceiptImageId;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.ShoppingReceiptId;
 import jakarta.transaction.Transactional;
@@ -45,10 +47,16 @@ public class ReProcessShoppingReceiptService implements ReProcessShoppingReceipt
     @Override
     public ShoppingReceiptResult execute (ReProcessShoppingReceiptCommand command) {
 
-        List<StorageSpotDto> storageSpotDtos = spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(
-                GetStorageSpotsDto.create(command.spaceId(), command.creatorId())
-        );
-        CategoriesDto categories = productCategoriesLookUpPort.getProductTypesAndMoneyCurrencyConstNames();
+        ShoppingReceipt shoppingReceipt = shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))
+                .orElseThrow(() -> new NonExistentShoppingReceiptException("Shopping Receipt with id " + command.shoppingReceiptId() + " does not exist."));
+
+        if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getReceiptImageId().toString().equals(command.receiptImageId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
+            throw new InvalidShoppingReceiptException("The shopping receipt cannot be reprocessed in the requested context.");
+        }
+
+        if (shoppingReceipt.getStatus() == ShoppingReceiptStatus.CONFIRMED){
+            throw new InvalidShoppingReceiptConfirmationException("The shopping receipt with id " + shoppingReceipt.getId() + " has already been confirmed.");
+        }
 
         ReceiptImage receiptImage = receiptImageRepositoryPort.findById(ReceiptImageId.from(command.receiptImageId()))
                 .orElseThrow(() -> new NonExistentReceiptImageException("Receipt Image with id " + command.receiptImageId() + " does not exist."));
@@ -56,11 +64,10 @@ public class ReProcessShoppingReceiptService implements ReProcessShoppingReceipt
         String imageUrl = imageStoragePort.retrieveUrl(receiptImage.getAssetId().toString());
         byte[] imageBytes = imageStoragePort.fetchImageBytes(imageUrl);
 
-        ShoppingReceipt shoppingReceipt = shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))
-                .orElseThrow(() -> new NonExistentShoppingReceiptException("Shopping Receipt with id " + command.shoppingReceiptId() + " does not exist."));
-        if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getReceiptImageId().toString().equals(command.receiptImageId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
-            throw new InvalidShoppingReceiptException("The shopping receipt cannot be reprocessed in the requested context.");
-        }
+        List<StorageSpotDto> storageSpotDtos = spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(
+                GetStorageSpotsDto.create(command.spaceId(), command.creatorId())
+        );
+        CategoriesDto categories = productCategoriesLookUpPort.getProductTypesAndMoneyCurrencyConstNames();
 
         ReceiptExtraction extraction = aiShoppingReceiptProcessorPort.reprocess(new ReprocessShoppingReceiptWithFlaggedProductsDto(
                         imageBytes,
