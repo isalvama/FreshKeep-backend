@@ -394,7 +394,7 @@ RuntimeException
 │   │   └── ConflictException ────────────────────────────────── 409  "Conflict Error"
 │   │       └── AccountAlreadyExistsException, UserAlreadyExistsException,
 │   │           ProductConcurrentlyModifiedException, ShoppingReceiptAlreadyConfirmedException,
-│   │           SpaceNotAccessibleException, SpaceNotAvailableForParticipantException
+│   │           SpaceNotAccessibleException, SpaceNotAvailableForParticipantException, InvalidSpaceJoinException
 │   └── InfrastructureException              (shared/infrastructure/exception) ── 500  "Server Error"
 │       ├── *PersistenceException, ImageStorageException, ExpirationDateCalculationException  500
 │       ├── IdentityMappingException, InvalidResolvedEntitiesException,
@@ -419,6 +419,7 @@ Some mappings are deliberate choices worth knowing about:
 
 - There's no `404` type: `NonExistent*Exception`s (`NonExistentProductException`, `NonExistentSpaceException`...) are plain `DomainException`s and return `400`.
 - `SpaceNotAccessibleException` (user isn't a participant of the space) is a `ConflictException`, so it returns `409`, not `403`.
+- `InvalidSpaceJoinException` (user is already a participant of the space they are trying to join) is likewise a `ConflictException` → `409`.
 
 **Errors raised outside the domain hierarchy** are handled too, always as `ProblemDetail`:
 
