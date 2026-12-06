@@ -1,11 +1,11 @@
 package com.isalvama.fresh_keep.modules.space.application.service;
 
-import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.SpaceNotAccessibleException;
 import com.isalvama.fresh_keep.modules.space.application.port.in.command.JoinSpaceByInvitationCommand;
 import com.isalvama.fresh_keep.modules.space.application.port.in.dto.JoinSpaceByInvitationResult;
 import com.isalvama.fresh_keep.modules.space.application.port.out.SpaceInvitationRepositoryPort;
 import com.isalvama.fresh_keep.modules.space.application.port.out.SpaceRepositoryPort;
 import com.isalvama.fresh_keep.modules.space.domain.exception.ExpiredSpaceInvitationException;
+import com.isalvama.fresh_keep.modules.space.domain.exception.InvalidSpaceJoinException;
 import com.isalvama.fresh_keep.modules.space.domain.exception.NonExistentSpaceInvitationException;
 import com.isalvama.fresh_keep.modules.space.domain.model.SpaceInvitation;
 import com.isalvama.fresh_keep.modules.space.domain.model.value_object.Count;
@@ -93,7 +93,7 @@ class JoinSpaceByInvitationServiceTest {
         when(spaceRepositoryPort.existsSpaceByIdAndParticipantId(
                 UserId.of(USER_ID), SpaceId.of(SPACE_ID))).thenReturn(true);
 
-        assertThrows(SpaceNotAccessibleException.class, () -> service.execute(
+        assertThrows(InvalidSpaceJoinException.class, () -> service.execute(
                 new JoinSpaceByInvitationCommand(USER_ID.toString(), TOKEN_VALUE)));
 
         verify(spaceInvitationRepositoryPort, never()).save(any());
