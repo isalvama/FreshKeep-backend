@@ -48,7 +48,12 @@ public class MoveProductService implements MoveProductUseCase {
 
         if (!product.getActualStorageSpotId().value()
                 .equals(command.oldStorageSpotId())) {
-            throw new InvalidProductMoveException("Product cannot be moved to the same storage spot it is already stored in.");
+            throw new InvalidProductMoveException("The storage spot of the persisted product with id " + command.productId() + " does not match the value of MoveProductCommand.newStorageSpotId instance.");
+        }
+
+        if (product.getActualStorageSpotId().value()
+                .equals(command.newStorageSpotId())) {
+            throw new InvalidProductMoveException("The product with id " + command.productId() + " cannot be moved to the same storage spot it is already stored in.");
         }
 
         Set<String> storageSpotIds = Set.of(command.oldStorageSpotId().toString(), command.newStorageSpotId().toString());
