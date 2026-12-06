@@ -1,11 +1,11 @@
 package com.isalvama.fresh_keep.modules.space.application.service;
 
-import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.SpaceNotAccessibleException;
 import com.isalvama.fresh_keep.modules.space.application.port.in.JoinSpaceByInvitationUseCase;
 import com.isalvama.fresh_keep.modules.space.application.port.in.command.JoinSpaceByInvitationCommand;
 import com.isalvama.fresh_keep.modules.space.application.port.in.dto.JoinSpaceByInvitationResult;
 import com.isalvama.fresh_keep.modules.space.application.port.out.SpaceInvitationRepositoryPort;
 import com.isalvama.fresh_keep.modules.space.application.port.out.SpaceRepositoryPort;
+import com.isalvama.fresh_keep.modules.space.domain.exception.InvalidSpaceJoinException;
 import com.isalvama.fresh_keep.modules.space.domain.exception.NonExistentSpaceInvitationException;
 import com.isalvama.fresh_keep.modules.space.domain.model.SpaceInvitation;
 import com.isalvama.fresh_keep.modules.space.domain.model.value_object.Token;
@@ -32,7 +32,7 @@ public class JoinSpaceByInvitationService implements JoinSpaceByInvitationUseCas
         boolean isParticipant = spaceRepositoryPort.existsSpaceByIdAndParticipantId(UserId.from(command.userId()), invitation.getSpaceId());
 
         if (isParticipant){
-            throw new SpaceNotAccessibleException("User with id " + command.userId() + " cannot join the space with id " + invitation.getSpaceId() + " as he/she is already a participant");
+            throw new InvalidSpaceJoinException("User with id " + command.userId() + " cannot join the space with id " + invitation.getSpaceId() + " as he/she is already a participant");
         }
 
         invitation.use(clock);

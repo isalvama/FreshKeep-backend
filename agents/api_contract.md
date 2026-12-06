@@ -503,7 +503,7 @@ incremented and the participant is added atomically.
 | 400 Bad Request | Invitation has expired, is no longer active, or has reached its usage limit (`ExpiredSpaceInvitationException` — expiry is the only reachable cause today, since created invitations have no use cap) | "Business Rule Error" |
 | 401 Unauthorized | No `Authorization` header, or an invalid/malformed/expired bearer token | "Unauthorized" |
 | 403 Forbidden | Valid token, but the account does not have the `USER` role | "Forbidden" |
-| 409 Conflict | Authenticated user is already a participant of the space (`SpaceNotAccessibleException`) | "Conflict Error" |
+| 409 Conflict | Authenticated user is already a participant of the space (`InvalidSpaceJoinException`) | "Conflict Error" |
 
 ---
 
