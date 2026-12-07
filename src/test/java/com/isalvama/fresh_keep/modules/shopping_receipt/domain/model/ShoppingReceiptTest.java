@@ -57,6 +57,20 @@ class ShoppingReceiptTest {
     }
 
     @Test
+    void constructor_throwsInvalidShoppingReceiptExceptionWhenStatusIsNull() {
+        LocalDate purchaseDate = LocalDate.now(CLOCK);
+        assertThrows(InvalidShoppingReceiptException.class, () -> {ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.create(),
+                CREATOR_ID,
+                SPACE_ID,
+                RECEIPT_IMAGE_ID,
+                purchaseDate,
+                "name",
+                null);}
+        );
+    }
+
+    @Test
     void create_throwsInvalidShoppingReceiptExceptionWhenPurchaseDateIsAfterToday() {
         LocalDate futureDate = LocalDate.now(CLOCK).plusDays(1);
 
