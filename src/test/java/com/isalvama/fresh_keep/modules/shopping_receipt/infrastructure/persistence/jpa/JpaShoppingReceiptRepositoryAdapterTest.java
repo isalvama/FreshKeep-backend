@@ -27,7 +27,6 @@ import org.testcontainers.utility.DockerImageName;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -143,12 +142,74 @@ class JpaShoppingReceiptRepositoryAdapterTest {
     }
 
     @Nested
+    class Update {
+        private final LocalDate newShoppingDate = LocalDate.of(2026, 7, 23);
+        private final String newStoreName = "New Store Name";
+        private final ShoppingReceipt updatedShoppingReceipt = ShoppingReceipt.reconstitute(
+                ShoppingReceiptId.from(id),
+                UserId.from(creatorId),
+                SpaceId.from(spaceId),
+                ReceiptImageId.from(receiptImageId),
+                newShoppingDate,
+                newStoreName,
+                ShoppingReceiptStatus.CONFIRMED
+        );
+
+        @Test
+        void shouldConfirmAnExistingDraftReceipt() {
+            insertDraftShoppingReceipt(UUID.fromString(id), purchaseDate.atStartOfDay(ZoneOffset.UTC).toInstant());
+            ShoppingReceipt shoppingReceiptAsConfirmed = ShoppingReceipt.reconstitute(
+                    ShoppingReceiptId.from(id),
+                    UserId.from(creatorId),
+                    SpaceId.from(spaceId),
+                    ReceiptImageId.from(receiptImageId),
+                    purchaseDate,
+                    storeName,
+                    ShoppingReceiptStatus.CONFIRMED
+                    );
+
+            adapter.update(shoppingReceiptAsConfirmed);
+
+            Optional<JpaShoppingReceiptEntity> result = jpaRepository.findById(UUID.fromString(id));
+
+            assertTrue(result.isPresent());
+            JpaShoppingReceiptEntity resultingEntity = result.orElseThrow(RuntimeException::new);
+            assertEquals(ShoppingReceiptStatus.CONFIRMED, resultingEntity.getStatus());
+            assertEquals(resultingEntity.getId().toString(), id);
+            assertEquals(resultingEntity.getCreatorId().toString(), creatorId);
+            assertEquals(resultingEntity.getSpaceId().toString(), spaceId);
+            assertEquals(resultingEntity.getReceiptImageId().toString(), receiptImageId);
+            assertEquals(resultingEntity.getPurchaseDate().atZone(ZoneOffset.UTC).toLocalDate(), purchaseDate);
+            assertEquals(resultingEntity.getStoreName(), storeName);
+            assertTrue(resultingEntity.getLastUpdatedAt().isBefore(Instant.now().plus(1, ChronoUnit.MINUTES)));
+            assertTrue(resultingEntity.getLastUpdatedAt().isAfter(Instant.now().minus(1, ChronoUnit.MINUTES)));
+        }
+
+        @Test
+        void shouldUpdateAnExistingDraftReceipt() {
+            insertDraftShoppingReceipt(UUID.fromString(id), purchaseDate.atStartOfDay(ZoneOffset.UTC).toInstant());
+            adapter.update(updatedShoppingReceipt);
+
+            Optional<JpaShoppingReceiptEntity> result = jpaRepository.findById(UUID.fromString(id));
+
+            assertTrue(result.isPresent());
+            JpaShoppingReceiptEntity resultingEntity = result.orElseThrow(RuntimeException::new);
+            assertEquals(ShoppingReceiptStatus.CONFIRMED, resultingEntity.getStatus());
+            assertEquals(resultingEntity.getId().toString(), id);
+            assertEquals(resultingEntity.getPurchaseDate().atZone(ZoneOffset.UTC).toLocalDate(), newShoppingDate);
+            assertEquals(resultingEntity.getStoreName(), newStoreName);
+            assertTrue(resultingEntity.getLastUpdatedAt().isBefore(Instant.now().plus(1, ChronoUnit.MINUTES)));
+            assertTrue(resultingEntity.getLastUpdatedAt().isAfter(Instant.now().minus(1, ChronoUnit.MINUTES)));
+        }
+    }
+
+    @Nested
     class GetShoppingDate {
 
         @Test
         void shouldReturnTheShoppingDateForAnExistingReceipt() {
             Instant shoppingDate = Instant.parse("2026-09-06T12:00:00Z");
-            insertShoppingReceipt(UUID.fromString(id), shoppingDate);
+            insertConfirmedShoppingReceipt(UUID.fromString(id), shoppingDate);
 
             Optional<LocalDate> result = adapter.getShoppingDate(ShoppingReceiptId.from(id));
 
@@ -158,16 +219,28 @@ class JpaShoppingReceiptRepositoryAdapterTest {
         @Test
         void shouldReturnEmptyWhenTheReceiptDoesNotExist() {
             Optional<LocalDate> result = adapter.getShoppingDate(ShoppingReceiptId.create());
-
             assertTrue(result.isEmpty());
         }
-
     }
 
-    private void insertShoppingReceipt(UUID id, Instant purchaseDate) {
+    private void insertConfirmedShoppingReceipt(UUID id, Instant purchaseDate) {
         jdbcTemplate.update(
-                "INSERT INTO shopping_receipts (id, purchase_date, status) VALUES (?, ?, 'DRAFT')",
-                id, java.sql.Timestamp.from(purchaseDate)
+                "INSERT INTO shopping_receipts (id, creator_id, space_id, receipt_image_id, purchase_date, status) VALUES (?, ?, ?, ?, ?, 'CONFIRMED')",
+                id, UUID.fromString(creatorId), UUID.fromString(spaceId), UUID.fromString(receiptImageId), java.sql.Timestamp.from(purchaseDate)
+        );
+    }
+
+    private void insertDraftShoppingReceipt(UUID id, Instant purchaseDate) {
+        jdbcTemplate.update(
+                "INSERT INTO shopping_receipts (id, creator_id, space_id, receipt_image_id, purchase_date, status) VALUES (?, ?, ?, ?, ?, 'DRAFT')",
+                id, UUID.fromString(creatorId), UUID.fromString(spaceId), UUID.fromString(receiptImageId), java.sql.Timestamp.from(purchaseDate)
+        );
+    }
+
+    private void insertShoppingReceipt(UUID id, Instant purchaseDate, ShoppingReceiptStatus status) {
+        jdbcTemplate.update(
+                "INSERT INTO shopping_receipts (id, creator_id, space_id, receipt_image_id, purchase_date, status) VALUES (?, ?, ?, ?, ?, ?)",
+                id, UUID.fromString(creatorId), UUID.fromString(spaceId), UUID.fromString(receiptImageId), java.sql.Timestamp.from(purchaseDate), status
         );
     }
 }
