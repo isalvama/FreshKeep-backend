@@ -1,6 +1,7 @@
 package com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -31,10 +32,12 @@ public record ReProcessShoppingReceiptRequest (
         String storeName,
 
         @NotEmpty
+        @Valid
         @Schema(description = "The products the user flagged for re-extraction")
         List<ProductRequest> flaggedProducts,
 
         @NotEmpty
+        @Valid
         @Schema(description = "The full current product list (flagged + unflagged), used as context for the AI")
         List<ProductRequest> allProducts,
 
