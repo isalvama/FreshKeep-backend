@@ -1,6 +1,7 @@
 package com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -33,6 +34,7 @@ public record ConfirmShoppingReceiptRequest(
         String storeName,
 
         @NotEmpty
+        @Valid
         @Schema(description = "The full product list to persist as-is (no AI re-extraction)")
         List<ProductRequest> allProducts
 ) {
