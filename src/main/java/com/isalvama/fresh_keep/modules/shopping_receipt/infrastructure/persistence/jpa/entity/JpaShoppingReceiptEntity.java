@@ -25,11 +25,11 @@ public class JpaShoppingReceiptEntity {
     @JdbcTypeCode(SqlTypes.UUID)
     private UUID id;
 
-    @Column(name = "creator_id", nullable = false, length = 30)
+    @Column(name = "creator_id", length = 30, updatable = false, nullable = false)
     @JdbcTypeCode(SqlTypes.UUID)
     private UUID creatorId;
 
-    @Column(name = "space_id", nullable = false, length = 30)
+    @Column(name = "space_id", length = 30, nullable = false)
     @JdbcTypeCode(SqlTypes.UUID)
     private UUID spaceId;
 
@@ -37,10 +37,10 @@ public class JpaShoppingReceiptEntity {
     @JdbcTypeCode(SqlTypes.UUID)
     private UUID receiptImageId;
 
-    @Column(name = "purchase_date", updatable = false, nullable = false)
+    @Column(name = "purchase_date", nullable = false)
     private Instant purchaseDate;
 
-    @Column(name = "store_name", updatable = false)
+    @Column(name = "store_name")
     private String storeName;
 
     @Enumerated(EnumType.STRING)
