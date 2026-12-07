@@ -30,7 +30,7 @@ public class ShoppingReceipt {
         this.receiptImageId = validateNotNull(receiptImageId, "receiptImageId");
         this.purchaseDate = validateNotNull(purchaseDate, "purchaseDate");
         this.storeName = storeName;
-        this.status = status;
+        this.status = validateNotNull(status, "status");
     }
 
     public static ShoppingReceipt createDraft(
