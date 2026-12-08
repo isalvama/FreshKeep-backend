@@ -45,7 +45,7 @@ class ProcessNewShoppingReceiptServiceTest {
     @Mock
     private ImageStoragePort imageStoragePort;
     @Mock
-    private ShoppingReceiptDraftPersistencePort shoppingReceiptDraftPersistencePort;
+    private ShoppingReceiptDraftSaver shoppingReceiptDraftSaver;
     @Mock
     private ExtractionDataRectifier extractionDataRectifier;
     @Mock
@@ -92,7 +92,7 @@ class ProcessNewShoppingReceiptServiceTest {
                 imageStoragePort,
                 extractionDataRectifier,
                 spotSuggestionResolver,
-                shoppingReceiptDraftPersistencePort,
+                shoppingReceiptDraftSaver,
                 clock
         );
     }
@@ -117,7 +117,7 @@ class ProcessNewShoppingReceiptServiceTest {
 
         verifyNoInteractions(spaceLookUpPort, productCategoriesLookUpPort, languageResolver, shoppingReceiptProcessorPort,
                 extractionReviewerPort, imageStoragePort, extractionDataRectifier, spotSuggestionResolver,
-                shoppingReceiptDraftPersistencePort);
+                shoppingReceiptDraftSaver);
     }
 
     @Test
@@ -131,7 +131,7 @@ class ProcessNewShoppingReceiptServiceTest {
 
         ProcessNewShoppingReceiptResult result = service.execute(command);
 
-        verify(shoppingReceiptDraftPersistencePort).saveDraft(receiptImageCaptor.capture(), any());
+        verify(shoppingReceiptDraftSaver).saveDraft(receiptImageCaptor.capture(), any());
         String expectedReceiptImageId = receiptImageCaptor.getValue().getId().toString();
 
         assertEquals(expectedReceiptImageId, result.receiptImageId());
@@ -195,7 +195,7 @@ class ProcessNewShoppingReceiptServiceTest {
 
         assertEquals(List.of(), result.flaggedProducts());
         verify(imageStoragePort).upload(file, "shopping_receipts/receipts");
-        verify(shoppingReceiptDraftPersistencePort).saveDraft(any(), any());
+        verify(shoppingReceiptDraftSaver).saveDraft(any(), any());
         assertEquals(1, result.productExtractions().size());
     }
 
@@ -203,7 +203,7 @@ class ProcessNewShoppingReceiptServiceTest {
     void execute_deletesTheUploadedImageWhenTheDraftCannotBeSaved() {
         stubHappyPath();
         doThrow(new ShoppingReceiptPersistenceException("db is down"))
-                .when(shoppingReceiptDraftPersistencePort).saveDraft(any(), any());
+                .when(shoppingReceiptDraftSaver).saveDraft(any(), any());
 
         assertThrows(ShoppingReceiptPersistenceException.class, () -> service.execute(command));
 
@@ -214,7 +214,7 @@ class ProcessNewShoppingReceiptServiceTest {
     void execute_stillPropagatesTheOriginalFailureWhenTheImageCompensationFails() {
         stubHappyPath();
         doThrow(new ShoppingReceiptPersistenceException("db is down"))
-                .when(shoppingReceiptDraftPersistencePort).saveDraft(any(), any());
+                .when(shoppingReceiptDraftSaver).saveDraft(any(), any());
         doThrow(new ImageStorageException("cloudinary is down")).when(imageStoragePort).delete(any());
 
         assertThrows(ShoppingReceiptPersistenceException.class, () -> service.execute(command));
