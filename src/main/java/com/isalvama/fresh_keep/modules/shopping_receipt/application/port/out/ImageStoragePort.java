@@ -9,4 +9,6 @@ public interface ImageStoragePort {
     String retrieveUrl(String assetId);
 
     byte[] fetchImageBytes(String url);
+
+    void delete(String assetId);
 }
