@@ -8,6 +8,6 @@ public class SpacePersistenceException extends InfrastructureException {
     }
 
     public SpacePersistenceException(String message, Throwable cause) {
-        super("Error Persisting/Retrieving Space Data: " + message);
+        super("Error Persisting/Retrieving Space Data: " + message, cause);
     }
 }
