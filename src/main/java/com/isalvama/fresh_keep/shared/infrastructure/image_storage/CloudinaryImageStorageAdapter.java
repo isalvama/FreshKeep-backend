@@ -61,4 +61,19 @@ public class CloudinaryImageStorageAdapter implements ImageStoragePort {
             throw new ImageStorageException(e.getMessage());
         }
     }
+
+    @Override
+    public void delete(String assetId) {
+        try {
+            cloudinary.uploader().destroy(
+                    assetId,
+                    ObjectUtils.asMap(
+                            "resource_type", "image",
+                            "type", "private"
+                    )
+            );
+        } catch (IOException e) {
+            throw new ImageStorageException("failed to delete image from Cloudinary.", e);
+        }
+    }
 }
