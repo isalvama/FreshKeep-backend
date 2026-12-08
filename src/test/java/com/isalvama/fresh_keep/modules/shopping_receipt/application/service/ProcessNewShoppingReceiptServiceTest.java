@@ -8,6 +8,8 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.RectifiedReceiptDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ReceiptImage;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidReceiptImageException;
+import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.exception.ShoppingReceiptPersistenceException;
+import com.isalvama.fresh_keep.shared.infrastructure.exception.ImageStorageException;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.InfrastructureException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,9 +45,7 @@ class ProcessNewShoppingReceiptServiceTest {
     @Mock
     private ImageStoragePort imageStoragePort;
     @Mock
-    private ReceiptImageRepositoryPort receiptImageRepositoryPort;
-    @Mock
-    private ShoppingReceiptRepositoryPort shoppingReceiptRepositoryPort;
+    private ShoppingReceiptDraftPersistencePort shoppingReceiptDraftPersistencePort;
     @Mock
     private ExtractionDataRectifier extractionDataRectifier;
     @Mock
@@ -90,10 +90,9 @@ class ProcessNewShoppingReceiptServiceTest {
                 shoppingReceiptProcessorPort,
                 extractionReviewerPort,
                 imageStoragePort,
-                receiptImageRepositoryPort,
                 extractionDataRectifier,
                 spotSuggestionResolver,
-                shoppingReceiptRepositoryPort,
+                shoppingReceiptDraftPersistencePort,
                 clock
         );
     }
@@ -117,8 +116,8 @@ class ProcessNewShoppingReceiptServiceTest {
         assertThrows(InvalidReceiptImageException.class, () -> service.execute(emptyFileCommand));
 
         verifyNoInteractions(spaceLookUpPort, productCategoriesLookUpPort, languageResolver, shoppingReceiptProcessorPort,
-                extractionReviewerPort, imageStoragePort, receiptImageRepositoryPort, extractionDataRectifier, spotSuggestionResolver,
-                shoppingReceiptRepositoryPort);
+                extractionReviewerPort, imageStoragePort, extractionDataRectifier, spotSuggestionResolver,
+                shoppingReceiptDraftPersistencePort);
     }
 
     @Test
@@ -132,11 +131,10 @@ class ProcessNewShoppingReceiptServiceTest {
 
         ProcessNewShoppingReceiptResult result = service.execute(command);
 
-        verify(receiptImageRepositoryPort).save(receiptImageCaptor.capture());
+        verify(shoppingReceiptDraftPersistencePort).saveDraft(receiptImageCaptor.capture(), any());
         String expectedReceiptImageId = receiptImageCaptor.getValue().getId().toString();
 
         assertEquals(expectedReceiptImageId, result.receiptImageId());
-        verify(shoppingReceiptRepositoryPort).save(any());
         assertNotNull(result.shoppingReceiptId());
         assertEquals(dateRectifiedExtraction.purchaseDate(), result.purchaseShoppingDate());
         assertEquals("SuperMart", result.storeName());
@@ -197,7 +195,30 @@ class ProcessNewShoppingReceiptServiceTest {
 
         assertEquals(List.of(), result.flaggedProducts());
         verify(imageStoragePort).upload(file, "shopping_receipts/receipts");
-        verify(receiptImageRepositoryPort).save(any());
+        verify(shoppingReceiptDraftPersistencePort).saveDraft(any(), any());
         assertEquals(1, result.productExtractions().size());
+    }
+
+    @Test
+    void execute_deletesTheUploadedImageWhenTheDraftCannotBeSaved() {
+        stubHappyPath();
+        doThrow(new ShoppingReceiptPersistenceException("db is down"))
+                .when(shoppingReceiptDraftPersistencePort).saveDraft(any(), any());
+
+        assertThrows(ShoppingReceiptPersistenceException.class, () -> service.execute(command));
+
+        verify(imageStoragePort).delete("shopping_receipts/receipts/abc123");
+    }
+
+    @Test
+    void execute_stillPropagatesTheOriginalFailureWhenTheImageCompensationFails() {
+        stubHappyPath();
+        doThrow(new ShoppingReceiptPersistenceException("db is down"))
+                .when(shoppingReceiptDraftPersistencePort).saveDraft(any(), any());
+        doThrow(new ImageStorageException("cloudinary is down")).when(imageStoragePort).delete(any());
+
+        assertThrows(ShoppingReceiptPersistenceException.class, () -> service.execute(command));
+
+        verify(imageStoragePort).delete("shopping_receipts/receipts/abc123");
     }
 }
