@@ -365,15 +365,78 @@ class ShoppingReceiptControllerTest {
     }
 
     @Test
+    void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenFlaggedProductDataIsNotValid() throws Exception {
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "shoppingReceiptId": "%s",
+                                  "receiptImageId": "%s",
+                                  "shoppingDate": "2026-09-01",
+                                  "storeName": "SuperMart",
+                                  "flaggedProducts": [
+                                    {
+                                      "expirationDate": "2026-09-10",
+                                      "productName": "",
+                                      "suggestedStorageSpotId": "%s",
+                                      "productType": "DAIRIES",
+                                      "manuallyEditedExpirationDate": false
+                                    }
+                                  ],
+                                  "allProducts": [%s],
+                                  "language": "es"
+                                }
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), validProductJson()))
+                        .with(asUser()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(reProcessShoppingReceiptUseCase);
+    }
+
+    @Test
+    void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenProductDataIsNotValid() throws Exception {
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "shoppingReceiptId": "%s",
+                                  "receiptImageId": "%s",
+                                  "shoppingDate": "2026-09-01",
+                                  "storeName": "SuperMart",
+                                  "flaggedProducts": [%s],
+                                  "allProducts": [
+                                    {
+                                      "expirationDate": "2026-09-10",
+                                      "productName": "",
+                                      "suggestedStorageSpotId": "%s",
+                                      "productType": "NON_EXISTENT",
+                                      "manuallyEditedExpirationDate": false
+                                    }
+                                  ],
+                                  "language": "es"
+                                }
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID(), validProductJson(), UUID.randomUUID()))
+                        .with(asUser()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(reProcessShoppingReceiptUseCase);
+    }
+
+    @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenSpaceIdIsNotAValidUuid() throws Exception {
         mockMvc.perform(post(REPROCESS_URL.formatted("not-a-uuid"))
-                        .param("receiptImageId", UUID.randomUUID().toString())
-                        .param("shoppingDate", "2026-09-01")
-                        .param("storeName", "SuperMart")
-                        .param("flaggedProducts[0].expirationDate", "2026-09-10")
-                        .param("flaggedProducts[0].productName", "Milk")
-                        .param("flaggedProducts[0].suggestedStorageSpotId", UUID.randomUUID().toString())
-                        .param("flaggedProducts[0].productType", "DAIRY")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "shoppingReceiptId": "%s",
+                                  "receiptImageId": "%s",
+                                  "shoppingDate": "2026-09-01",
+                                  "storeName": "SuperMart",
+                                  "flaggedProducts": [%s],
+                                  "allProducts": [%s],
+                                  "language": "es"
+                                }
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID(), validProductJson(), validProductJson()))
                         .with(asUser()))
                 .andExpect(status().isBadRequest());
 
@@ -462,6 +525,33 @@ class ShoppingReceiptControllerTest {
                         .param("allProducts[0].productName", "Milk")
                         .param("allProducts[0].suggestedStorageSpotId", UUID.randomUUID().toString())
                         .param("allProducts[0].productType", "DAIRY")
+                        .with(asUser()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(confirmShoppingReceiptUseCase);
+    }
+
+    @Test
+    void confirmShoppingReceipt_returns400WhenNestedProductsDataIsInvalid() throws Exception {
+        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "shoppingReceiptId": "%s",
+                                  "receiptImageId": "%s",
+                                  "shoppingDate": "2026-09-01",
+                                  "storeName": "SuperMart",
+                                  "allProducts": [
+                                    {
+                                      "expirationDate": "2026-09-10",
+                                      "productName": "",
+                                      "suggestedStorageSpotId": "%s",
+                                      "productType": "NOT_A_PRODUCT_TYPE",
+                                      "manuallyEditedExpirationDate": false
+                                    }
+                                  ]
+                                }
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()))
                         .with(asUser()))
                 .andExpect(status().isBadRequest());
 
