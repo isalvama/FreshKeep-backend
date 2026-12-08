@@ -38,7 +38,7 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
     private final ImageStoragePort imageStoragePort;
     private final ExtractionDataRectifier extractionDataRectifier;
     private final StorageSpotSuggestionResolver spotSuggestionResolver;
-    private final ShoppingReceiptDraftPersistencePort shoppingReceiptDraftPersistencePort;
+    private final ShoppingReceiptDraftSaver shoppingReceiptDraftSaver;
     private final Clock clock;
 
     @Override
@@ -89,7 +89,7 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
                     clock
             );
 
-            shoppingReceiptDraftPersistencePort.saveDraft(receiptImage, shoppingReceipt);
+            shoppingReceiptDraftSaver.saveDraft(receiptImage, shoppingReceipt);
         } catch (RuntimeException e) {
             compensateImageUpload(assetId);
             throw e;
