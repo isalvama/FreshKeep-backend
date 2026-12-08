@@ -6,4 +6,8 @@ public class UserPersistenceException extends InfrastructureException {
     public UserPersistenceException(String message) {
         super("User Persistence Error: " + message);
     }
+
+    public UserPersistenceException(String message, Throwable cause) {
+        super("User Persistence Error: " + message, cause);
+    }
 }

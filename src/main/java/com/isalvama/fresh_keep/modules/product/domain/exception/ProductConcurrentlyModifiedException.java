@@ -6,4 +6,8 @@ public class ProductConcurrentlyModifiedException extends ConflictException {
     public ProductConcurrentlyModifiedException(String message) {
         super(message);
     }
+
+    public ProductConcurrentlyModifiedException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

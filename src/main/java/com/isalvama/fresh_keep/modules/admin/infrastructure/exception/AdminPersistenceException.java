@@ -6,4 +6,8 @@ public class AdminPersistenceException extends InfrastructureException {
     public AdminPersistenceException(String message) {
         super("Admin Persistence Error: " + message);
     }
+
+    public AdminPersistenceException(String message, Throwable cause) {
+        super("Admin Persistence Error: " + message, cause);
+    }
 }

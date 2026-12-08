@@ -8,6 +8,7 @@ import com.isalvama.fresh_keep.modules.product.infrastructure.exception.ProductS
 import com.isalvama.fresh_keep.modules.product.infrastructure.persistence.jpa.entity.JpaProductStorageSpotHistoryEntity;
 import com.isalvama.fresh_keep.modules.product.infrastructure.persistence.jpa.mapper.ProductStorageSpotHistoryMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class JpaProductStorageSpotHistoryRepositoryAdapter implements ProductStorageSpotHistoryRepositoryPort {
     private final ProductStorageSpotHistoryMapper mapper;
     private final JpaProductStorageSpotHistorySpringDataRepository jpaProductStorageSpotHistoryRepository;
@@ -27,8 +29,9 @@ public class JpaProductStorageSpotHistoryRepositoryAdapter implements ProductSto
             jpaProductStorageSpotHistoryRepository.saveAllAndFlush(jpaProductStorageSpotHistoryEntities);
         } catch (DataAccessException e) {
             List<String> productsIds = products.stream().map(p -> p.getId().toString()).toList();
+            log.error("Failed to save Product Storage Spot histories of products with ids {}", String.join(", ", productsIds), e);
             throw new ProductStorageSpotHistoryPersistenceException(
-                    "Failed to save Product Storage Spot histories of products with ids " + String.join(", ", productsIds) + e.getMessage());
+                    "Failed to save Product Storage Spot histories of products with ids " + String.join(", ", productsIds), e);
         }
     }
 
@@ -39,8 +42,9 @@ public class JpaProductStorageSpotHistoryRepositoryAdapter implements ProductSto
             jpaProductStorageSpotHistoryRepository.saveAndFlush(jpaProductSpotHistoryEntity);
         } catch (DataAccessException e) {
             String productId = product.getId().toString();
+            log.error("Failed to save Product Storage Spot history of the product with id {}", productId, e);
             throw new ProductStorageSpotHistoryPersistenceException(
-                    "Failed to save Product Storage Spot history of the product with id " + productId + e.getMessage());
+                    "Failed to save Product Storage Spot history of the product with id " + productId, e);
         }
     }
 

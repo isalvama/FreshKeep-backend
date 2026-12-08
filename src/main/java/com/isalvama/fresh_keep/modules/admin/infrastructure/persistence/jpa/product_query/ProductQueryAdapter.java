@@ -18,6 +18,7 @@ import com.isalvama.fresh_keep.modules.product.application.port.out.dto.ProductT
 import com.isalvama.fresh_keep.modules.product.infrastructure.exception.ProductPersistenceException;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.domain.PredicateSpecification;
@@ -30,6 +31,7 @@ import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class ProductQueryAdapter implements ProductQueryPort {
     private final MetricsQueryBuilder metricsQueryBuilder;
     private final ProductQueryBuilder productQueryBuilder;
@@ -62,7 +64,8 @@ public class ProductQueryAdapter implements ProductQueryPort {
         return mapper.toProductQueryDto(rows);
 
         } catch (DataAccessException e) {
-            throw new ProductPersistenceException("Failed to retrieve products for the given filters: " + e.getMessage());
+            log.error("Failed to retrieve products for the given filters", e);
+            throw new ProductPersistenceException("Failed to retrieve products for the given filters", e);
         }
     }
 
