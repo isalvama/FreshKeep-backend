@@ -6,6 +6,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_objec
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.exception.ReceiptImagePersistenceException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.persistence.jpa.mapper.ReceiptImageMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
 
@@ -13,6 +14,7 @@ import java.util.Optional;
 
 @Repository
 @RequiredArgsConstructor
+@Slf4j
 public class JpaReceiptImageRepositoryAdapter implements ReceiptImageRepositoryPort {
     private final JpaSpringDataReceiptImageRepository jpaRepository;
     private final ReceiptImageMapper mapper;
@@ -22,7 +24,8 @@ public class JpaReceiptImageRepositoryAdapter implements ReceiptImageRepositoryP
         try {
             jpaRepository.saveAndFlush(mapper.toEntity(receiptImage));
         } catch (DataAccessException e) {
-            throw new ReceiptImagePersistenceException("Failed to persist Receipt Image with id " + receiptImage.getId().toString() + ": " + e.getMessage());
+            log.error("Failed to persist Receipt Image with id {}", receiptImage.getId(), e);
+            throw new ReceiptImagePersistenceException("Failed to persist Receipt Image with id " + receiptImage.getId().toString(), e);
         }
     }
 
@@ -31,7 +34,8 @@ public class JpaReceiptImageRepositoryAdapter implements ReceiptImageRepositoryP
         try {
         return jpaRepository.findById(id.value()).map(mapper::toDomain);
         } catch (DataAccessException e) {
-            throw new ReceiptImagePersistenceException("Failed to retrieve Receipt Image with id " + id + ": " + e.getMessage());
+            log.error("Failed to retrieve Receipt Image with id {}", id, e);
+            throw new ReceiptImagePersistenceException("Failed to retrieve Receipt Image with id " + id, e);
         }
     }
 

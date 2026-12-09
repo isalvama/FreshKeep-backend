@@ -6,4 +6,8 @@ public class AccountPersistenceException extends InfrastructureException {
     public AccountPersistenceException(String message) {
         super("Account Persistence Error: " + message);
     }
+
+    public AccountPersistenceException(String message, Throwable cause) {
+        super("Account Persistence Error: " + message, cause);
+    }
 }

@@ -4,4 +4,8 @@ public class ReceiptImagePersistenceException extends ShoppingReceiptPersistence
     public ReceiptImagePersistenceException(String message) {
         super(message);
     }
+
+    public ReceiptImagePersistenceException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

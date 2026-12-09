@@ -7,6 +7,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.exception
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.persistence.jpa.entity.JpaShoppingReceiptEntity;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.persistence.jpa.mapper.ShoppingReceiptMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
 
@@ -17,6 +18,7 @@ import java.util.Optional;
 
 @Repository
 @RequiredArgsConstructor
+@Slf4j
 public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepositoryPort {
     private final JpaSpringDataShoppingReceiptRepository jpaRepository;
     private final ShoppingReceiptMapper shoppingReceiptMapper;
@@ -26,7 +28,8 @@ public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepos
         try {
             jpaRepository.saveAndFlush(shoppingReceiptMapper.toEntity(shoppingReceipt));
         } catch (DataAccessException e) {
-            throw new ShoppingReceiptPersistenceException("Failed to persist Shopping Receipt with id " + shoppingReceipt.getId().toString() + ": " + e.getMessage());
+            log.error("Failed to persist Shopping Receipt with id {}", shoppingReceipt.getId().toString(), e);
+            throw new ShoppingReceiptPersistenceException("Failed to persist Shopping Receipt with id " + shoppingReceipt.getId().toString(), e);
         }
     }
 
@@ -44,7 +47,8 @@ public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepos
                     return entity;
                 }).orElseThrow(() -> new ShoppingReceiptPersistenceException("shopping receipt with id " + shoppingReceipt.getId() + " not found. Unable to perform the update."));
         } catch (DataAccessException e) {
-            throw new ShoppingReceiptPersistenceException("Failed to update Shopping Receipt with id " + shoppingReceipt.getId().toString() + ": " + e.getMessage());
+            log.error("Failed to update Shopping Receipt with id {}", shoppingReceipt.getId().toString(), e);
+            throw new ShoppingReceiptPersistenceException("Failed to update Shopping Receipt with id " + shoppingReceipt.getId().toString(), e);
         }
     }
 
@@ -54,7 +58,8 @@ public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepos
         Optional<Instant> shoppingDate = jpaRepository.getShoppingDateById(shoppingReceiptId.value());
         return shoppingDate.map(instant -> LocalDate.ofInstant(instant, ZoneOffset.UTC));
         } catch (DataAccessException e) {
-            throw new ShoppingReceiptPersistenceException("Failed to retrieve shopping date from the Shopping Receipt with id " + shoppingReceiptId + ": " + e.getMessage());
+            log.error("Failed to retrieve shopping date from the Shopping Receipt with id {}", shoppingReceiptId, e);
+            throw new ShoppingReceiptPersistenceException("Failed to retrieve shopping date from the Shopping Receipt with id " + shoppingReceiptId, e);
         }
     }
 
@@ -64,7 +69,8 @@ public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepos
         Optional<JpaShoppingReceiptEntity> shoppingReceiptEntity = jpaRepository.findById(id.value());
         return shoppingReceiptEntity.map(shoppingReceiptMapper::toDomain);
         } catch (DataAccessException e) {
-            throw new ShoppingReceiptPersistenceException("Failed to retrieve Shopping Receipt with id " + id + ": " + e.getMessage());
+            log.error("Failed to retrieve Shopping Receipt with id {}", id, e);
+            throw new ShoppingReceiptPersistenceException("Failed to retrieve Shopping Receipt with id " + id, e);
         }
     }
 }

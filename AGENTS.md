@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Spring Boot 4 (Java 21) backend. Modular monolith — each feature module is internally hexagonal (ports & adapters). Build with the Maven wrapper `./mvnw`, not a system `mvn`.
+Spring Boot 4.0.7 / Spring AI 2.0.0 (Java 21) backend. Modular monolith — each feature module is internally hexagonal (ports & adapters). Build with the Maven wrapper `./mvnw`, not a system `mvn`. No CI is configured; `./mvnw test` locally is the only gate.
 
 `README.md` is the authoritative deep-dive (architecture, exception tree, AI adapters, query ports) — read it before major work. `CLAUDE.md` is **stale** (predates `product`, `shopping_receipt` and `admin` being implemented); trust the README and code over it.
 
@@ -11,10 +11,16 @@ Spring Boot 4 (Java 21) backend. Modular monolith — each feature module is int
 ./mvnw test -Dtest=ClassName         # single test class
 ./mvnw test -Dtest=ClassName#method  # single test method
 ./mvnw clean compile                  # compile — no lint/format tooling is configured
+./mvnw clean package                  # build jar (target/fresh-keep-*.jar; Dockerfile does this with -DskipTests)
 ./mvnw spring-boot:run                # run locally (needs env vars below + a profile, dev|prod)
 ```
 
 No checkstyle/spotless/error-prone is configured; `./mvnw clean compile` is the typecheck. Lombok runs as an annotation processor via `annotationProcessorPaths` in pom.xml — don't remove that when editing the build.
+
+**Spring Boot 4 toolchain gotchas** (old Spring Boot 3 / Jackson 2 / Testcontainers 1 imports will not compile):
+- Jackson is **3.x**: use `tools.jackson.databind.ObjectMapper` (main code does). Annotations are still `com.fasterxml.jackson.annotation.*` (e.g. `@JsonFormat`).
+- Testcontainers is **2.x**: `org.testcontainers.postgresql.PostgreSQLContainer` (not `org.testcontainers.containers.*`); artifacts `testcontainers-postgresql` / `testcontainers-junit-jupiter`.
+- SB4 test package moves: `@AutoConfigureMockMvc`/`@WebMvcTest` are under `org.springframework.boot.webmvc.test.autoconfigure`; use `org.springframework.test.context.bean.override.mockito.MockitoBean` (not the old `org.springframework.boot.test.mock.mockito`) and `...MockitoSpyBean`.
 
 ## Running the app
 
@@ -28,12 +34,12 @@ docker compose -f docker-compose.prod.yml up
 Secrets live in `.env` (gitignored). Required and optional env vars are documented in README §Environment variables: `GOOGLE_GENAI_API_KEY` (Gemini), `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET`, `JWT_SECRET`, `JWT_EXPIRATION`, plus compose-specific `DEV_POSTGRES_*` / `PROD_POSTGRES_*` and port vars. Optional: `ADMIN_BOOTSTRAP_EMAIL/PASSWORD` (first admin) and `CORS_ALLOWED_ORIGINS`. There is no `.env.example` yet.
 
 - The GenAI env var is `GOOGLE_GENAI_API_KEY`; compose maps it to `SPRING_AI_GOOGLE_GENAI_API_KEY` for Spring's relaxed binding. Either spelling resolves to `spring.ai.google.genai.api-key`.
-- The dev compose stack expects a local Ollama daemon on `localhost:11434` (via `host.docker.internal`) with `llama3.1:latest` pulled — receipt processing/review and product-move expiration recalculation fail without it.
+- Both compose stacks expect a local Ollama daemon on `localhost:11434` (via `host.docker.internal`, set through `SPRING_AI_OLLAMA_BASE_URL`) with `llama3.1:latest` pulled — receipt processing/review and product-move expiration recalculation fail without it.
 - Both profiles set `spring.jpa.hibernate.ddl-auto=validate`; schema changes go through a new Flyway migration in `src/main/resources/db/migration` (`V{n}__description.sql`), never Hibernate auto-DDL.
 
 ## Tests
 
-- **All integration/adapter tests need Docker** — Testcontainers spins up real Postgres; `FreshKeepIntegrationTests` pins `postgres:16-alpine`, while `TestcontainersConfiguration` (used by `TestFreshKeepApplication`) uses `postgres:latest`. No H2/test doubles for persistence.
+- **All integration/adapter tests need Docker** — Testcontainers spins up real Postgres, including the many `@DataJpaTest` persistence tests; almost every class declares its own `postgres:16-alpine` container, while `TestcontainersConfiguration` (used by `TestFreshKeepApplication`) uses `postgres:latest`. No H2/test doubles for persistence (the `h2` dependency is not used by tests).
 - **Integration tests do not validate migrations**: `FreshKeepIntegrationTests` overrides `spring.jpa.hibernate.ddl-auto=update` via `@TestPropertySource`, so a missing Flyway migration can still pass there. Add the `src/main/resources/db/migration/V{n}__*.sql` file explicitly — dev/prod run with `validate`.
 - **HTTP endpoint coverage goes in `FreshKeepIntegrationTests`** (single class, `@SpringBootTest(RANDOM_PORT)` + `@Testcontainers` + `@AutoConfigureMockMvc`), one `@Nested` class per API area. Every nested class needs its own `@BeforeEach` cleanup (`repository.deleteAll()` / `jdbcTemplate` deletes) — leftover rows from one nested class break later ones. This is enforced by convention, not tooling.
 - **Transactional/event behavior per service** gets a dedicated `*IntegrationTest` class (full `@SpringBootTest` + `@Testcontainers`), stubbing unrelated beans with `@MockitoBean`.
@@ -59,6 +65,7 @@ Rules that recur in review:
 - `Product` permits a `null` `price` (receipts may have no extractable price); every other product field is validated non-null. Null-guard price access when mapping (see issue #87).
 - Services implement `port/in` interfaces and depend **only on `port/out` interfaces**, never on infrastructure classes. Cross-module reads follow the lookup-port pattern: the *consuming* module declares a `*LookUpPort` in its `port/out`; the *owning* module implements it under `infrastructure/<name>_look_up/` by delegating to its own use cases (e.g. `shopping_receipt`'s `SpaceLookUpPort` → `space`'s `SpaceLookUpAdapter`).
 - Exceptions: `FreshKeepException` → `DomainException` (4xx caller-facing: plain / `UnauthorizedException` / `ForbiddenException` / `ConflictException` = 400/401/403/409) vs `InfrastructureException` (broken invariants → 5xx; AI subtypes map to 422/429/502/503). `ApplicationException` sits outside `FreshKeepException` → 500. Reuse this hierarchy; no raw `RuntimeException`. `GlobalExceptionHandler` (`shared/infrastructure/web/handler`) maps it to RFC7807 `ProblemDetail`; full tree in README §Exception hierarchy.
+- Persistence adapters translate `DataAccessException` into `*PersistenceException`. `update` is update-only: `JpaShoppingReceiptRepositoryAdapter.update(...)` throws `ShoppingReceiptPersistenceException` when the id does not exist and **never inserts** — a silent upsert reuses `receipt_image_id` (`UNIQUE`) and aborts the whole transaction (`23505` → `25P02`).
 - `shared/` holds `Role`, `Email`, the exception hierarchy, `GlobalExceptionHandler`, the AI adapters, Cloudinary image storage, and `shared/config/AppConfig` (`@EnableRetry` + `Clock` bean — inject `Clock`, never `Instant.now()`/`LocalDate.now()` directly in logic under test).
 - AI: Gemini (`gemini-3.6-flash`) does receipt extraction (`GenAiShoppingReceiptProcessorAdapter`); Ollama (`llama3.1:latest`) does extraction review and product-moved expiration-date recalculation. AI calls retry on `AiRetryableException` (`@Retryable`); SDK failures are translated by `GenAiExceptionTranslator` into `AiRateLimited/AiRetryable/AiUnprocessableInput`.
 - `agents/api_contract.md` documents the Auth/Space (incl. invitations)/Shopping Receipt/Product/Admin HTTP contracts (incl. JWT claim shape `sub/roles/accountId/userId/adminId`) for the frontend — keep it in sync when changing controllers, response DTOs, or the JWT.

@@ -6,4 +6,8 @@ public class ShoppingReceiptPersistenceException extends InfrastructureException
     public ShoppingReceiptPersistenceException(String message) {
         super(message);
     }
+
+    public ShoppingReceiptPersistenceException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

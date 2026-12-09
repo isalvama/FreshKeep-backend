@@ -9,6 +9,7 @@ import com.isalvama.fresh_keep.modules.product.infrastructure.exception.ProductP
 import com.isalvama.fresh_keep.modules.product.infrastructure.persistence.jpa.entity.JpaProductEntity;
 import com.isalvama.fresh_keep.modules.product.infrastructure.persistence.jpa.mapper.ProductMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
@@ -21,6 +22,7 @@ import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
+@Slf4j
 public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
     private final ProductMapper mapper;
     private final JpaProductSpringDataRepository jpaProductRepository;
@@ -32,7 +34,8 @@ public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
             jpaProductRepository.saveAllAndFlush(productEntities);
         } catch (DataAccessException e){
             List<String> productsIds = products.stream().map(p -> p.getId().toString()).toList();
-            throw new ProductPersistenceException("Failed to save products with ids " + String.join(", ", productsIds) + e.getMessage());
+            log.error("Failed to save products with ids {}", String.join(", ", productsIds), e);
+            throw new ProductPersistenceException("Failed to save products with ids " + String.join(", ", productsIds), e);
         }
     }
 
@@ -55,8 +58,9 @@ public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
                     )
                     .orElseGet(() -> jpaProductRepository.save(mapper.toEntity(product)));
         } catch (DataAccessException e) {
+            log.error("Failed to retrieve product data with id {}", product.getId().toString(), e);
             throw new ProductPersistenceException(
-                    "Failed to retrieve product data with id " + product.getId().toString() + ": " + e.getMessage());
+                    "Failed to retrieve product data with id " + product.getId().toString(), e);
         }
     }
 
@@ -68,10 +72,12 @@ public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
             entity.delete(clock.instant());
             jpaProductRepository.saveAndFlush(entity);
         } catch (ObjectOptimisticLockingFailureException e) {
+            log.error("Product with id {} was modified or deleted by someone else in the meantime", product.getId().toString(), e);
             throw new ProductConcurrentlyModifiedException(
-                    "Product with id " + product.getId() + " was modified or deleted by someone else in the meantime. Please retry.");
+                    "Product with id " + product.getId() + " was modified or deleted by someone else in the meantime. Please retry.", e);
         } catch (DataAccessException e){
-            throw new ProductPersistenceException("Failed to delete product with id " + product.getId().toString() + ". " + e.getMessage());
+            log.error("Failed to delete product with id {}", product.getId().toString(), e);
+            throw new ProductPersistenceException("Failed to delete product with id " + product.getId().toString(), e);
         }
     }
 
@@ -84,13 +90,16 @@ public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
                 throw new ProductConcurrentlyModifiedException(
                         "One or more products with ids " + productsIds + " were modified or deleted by someone else in the meantime. Please retry.");
             }
+            log.error("One or more products with ids {} were modified or deleted by someone else in the meantime", productsIds);
             entities.forEach(entity -> entity.delete(clock.instant()));
             jpaProductRepository.saveAllAndFlush(entities);
         } catch (ObjectOptimisticLockingFailureException e) {
+            log.error("One or more products with ids {} were modified or deleted by someone else in the meantime", productsIds, e);
             throw new ProductConcurrentlyModifiedException(
-                    "One or more products with ids " + productsIds + " were modified or deleted by someone else in the meantime. Please retry.");
+                    "One or more products with ids " + productsIds + " were modified or deleted by someone else in the meantime. Please retry.", e);
         } catch (DataAccessException e){
-            throw new ProductPersistenceException("Failed to delete products with ids " + productsIds + ". " + e.getMessage());
+            log.error("Failed to delete products with ids {}", productsIds, e);
+            throw new ProductPersistenceException("Failed to delete products with ids " + productsIds, e);
         }
     }
 
@@ -100,7 +109,8 @@ public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
         Optional<JpaProductEntity> jpaEntity = jpaProductRepository.findById(id.value());
         return jpaEntity.map(mapper::toDomain);
         } catch (DataAccessException e){
-            throw new ProductPersistenceException("Failed to retrieve product data with id " + id + ". " + e.getMessage());
+            log.error("Failed to retrieve product data with id {}", id, e);
+            throw new ProductPersistenceException("Failed to retrieve product data with id " + id, e);
         }
     }
 
@@ -115,7 +125,8 @@ public class JpaProductRepositoryAdapter implements ProductRepositoryPort {
         return jpaEntities.stream().map(mapper::toDomain).toList();
         } catch (DataAccessException e){
             String stringIds = ids.stream().map(ProductId::toString).collect(Collectors.joining(", "));
-            throw new ProductPersistenceException("Failed to retrieve data of the products with id " + stringIds + ". " + e.getMessage());
+            log.error("Failed to retrieve data of the products with id {}", stringIds, e);
+            throw new ProductPersistenceException("Failed to retrieve data of the products with id " + stringIds, e);
         }
     }
 }

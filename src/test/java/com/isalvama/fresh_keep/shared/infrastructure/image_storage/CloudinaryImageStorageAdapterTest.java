@@ -188,6 +188,31 @@ class CloudinaryImageStorageAdapterTest {
     }
 
     @Test
+    void delete_destroysTheAssetWithTheExpectedOptions() throws IOException {
+        when(cloudinary.uploader()).thenReturn(uploader);
+        when(uploader.destroy(anyString(), any(Map.class))).thenReturn(Map.of("result", "ok"));
+
+        adapter.delete("shopping_receipts/receipts/abc123");
+
+        ArgumentCaptor<Map> optionsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(uploader).destroy(eq("shopping_receipts/receipts/abc123"), optionsCaptor.capture());
+        assertEquals("image", optionsCaptor.getValue().get("resource_type"));
+        assertEquals("private", optionsCaptor.getValue().get("type"));
+    }
+
+    @Test
+    void delete_throwsImageStorageExceptionWhenCloudinaryThrowsIOException() throws IOException {
+        when(cloudinary.uploader()).thenReturn(uploader);
+        IOException original = new IOException("network error");
+        when(uploader.destroy(anyString(), any(Map.class))).thenThrow(original);
+
+        Exception exception = assertThrows(ImageStorageException.class, () -> adapter.delete("shopping_receipts/receipts/abc123"));
+
+        assertTrue(exception.getMessage().contains("failed to delete"));
+        assertSame(original, exception.getCause());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void fetchImageBytes_registersAnErrorHandlerThatThrowsImageRetrievalExceptionOnErrorStatus() throws IOException {
         String imageUrl = "https://res.cloudinary.com/demo/image/private/s--sig--/v1/shopping_receipts/receipts/abc123";

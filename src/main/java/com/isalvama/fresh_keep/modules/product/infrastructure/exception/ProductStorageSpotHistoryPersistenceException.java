@@ -6,4 +6,8 @@ public class ProductStorageSpotHistoryPersistenceException extends Infrastructur
     public ProductStorageSpotHistoryPersistenceException(String message) {
         super("Error Persisting Product Storage Spot History: " + message);
     }
+
+    public ProductStorageSpotHistoryPersistenceException(String message, Throwable cause) {
+        super("Error Persisting Product Storage Spot History: " + message, cause);
+    }
 }

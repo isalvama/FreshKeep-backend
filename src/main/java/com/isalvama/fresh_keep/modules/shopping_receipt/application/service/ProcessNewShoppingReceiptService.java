@@ -18,7 +18,6 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto
 import com.isalvama.fresh_keep.modules.space.domain.model.value_object.SpaceId;
 import com.isalvama.fresh_keep.modules.user.domain.model.value_object.UserId;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.InfrastructureException;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,7 +28,6 @@ import java.util.List;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional
 public class ProcessNewShoppingReceiptService implements ProcessNewShoppingReceiptUseCase {
 
     private final SpaceLookUpPort spaceLookUpPort;
@@ -38,10 +36,9 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
     private final AiShoppingReceiptProcessorPort shoppingReceiptProcessorPort;
     private final AiReceiptExtractionReviewerPort extractionReviewerPort;
     private final ImageStoragePort imageStoragePort;
-    private final ReceiptImageRepositoryPort receiptImageRepositoryPort;
     private final ExtractionDataRectifier extractionDataRectifier;
     private final StorageSpotSuggestionResolver spotSuggestionResolver;
-    private final ShoppingReceiptRepositoryPort shoppingReceiptRepositoryPort;
+    private final ShoppingReceiptDraftSaver shoppingReceiptDraftSaver;
     private final Clock clock;
 
     @Override
@@ -77,22 +74,26 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
             log.warn("The AiReceiptExtractionReviewerPort.execute() threw an exception. productsToReview is initialized as an empty list.", e);
         }
 
-        String avatarAssetId = imageStoragePort.upload(command.file(), "shopping_receipts/receipts");
+        String assetId = imageStoragePort.upload(command.file(), "shopping_receipts/receipts");
 
-        ReceiptImage receiptImage = ReceiptImage.create(AssetId.of(avatarAssetId), command.file().getContentType());
+        final ReceiptImage receiptImage;
+        final ShoppingReceipt shoppingReceipt;
+        try {
+            receiptImage = ReceiptImage.create(AssetId.of(assetId), command.file().getContentType());
+            shoppingReceipt = ShoppingReceipt.createDraft(
+                    UserId.from(command.creatorId()),
+                    SpaceId.from(command.spaceId()),
+                    receiptImage.getId(),
+                    rectifiedReceiptDto.purchaseDate(),
+                    extraction.storeName(),
+                    clock
+            );
 
-        receiptImageRepositoryPort.save(receiptImage);
-
-        ShoppingReceipt shoppingReceipt = ShoppingReceipt.createDraft(
-                UserId.from(command.creatorId()),
-                SpaceId.from(command.spaceId()),
-                receiptImage.getId(),
-                rectifiedReceiptDto.purchaseDate(),
-                extraction.storeName(),
-                clock
-        );
-
-        shoppingReceiptRepositoryPort.save(shoppingReceipt);
+            shoppingReceiptDraftSaver.saveDraft(receiptImage, shoppingReceipt);
+        } catch (RuntimeException e) {
+            compensateImageUpload(assetId);
+            throw e;
+        }
 
         return new ProcessNewShoppingReceiptResult(
                 shoppingReceipt.getId().toString(),
@@ -107,6 +108,15 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
                         ? List.of()
                         : productsToReview.stream().map(p -> ProcessProductResult.fromProductExtraction(p.product())).toList()
         );
+    }
+
+    private void compensateImageUpload(String assetId) {
+        try {
+            imageStoragePort.delete(assetId);
+            log.info("Compensated image upload: deleted asset id {} after the receipt draft could not be saved.", assetId);
+        } catch (RuntimeException e) {
+            log.error("Failed to compensate image upload for asset id {}: {}", assetId, e.getMessage(), e);
+        }
     }
 
 }

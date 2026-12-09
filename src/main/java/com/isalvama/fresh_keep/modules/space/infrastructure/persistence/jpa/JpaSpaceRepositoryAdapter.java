@@ -14,6 +14,7 @@ import com.isalvama.fresh_keep.modules.space.infrastructure.persistence.jpa.mapp
 import com.isalvama.fresh_keep.modules.space.infrastructure.persistence.jpa.mapper.SpaceParticipantMapper;
 import com.isalvama.fresh_keep.modules.user.domain.model.value_object.UserId;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
 
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
+@Slf4j
 public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
     private final JpaSpaceSpringDataRepository spaceSpringDataRepository;
     private final JpaSpaceParticipantSpringDataRepository spaceParticipantSpringDataRepository;
@@ -38,8 +40,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
         try {
             spaceSpringDataRepository.save(spaceMapper.toEntity(space, clock));
         } catch (DataAccessException e) {
+            log.error("Failed to persist space with id {}", space.getId().toString(), e);
             throw new SpacePersistenceException(
-                    "Failed to persist space with id " + space.getId().toString() + ": " + e.getMessage());
+                    "Failed to persist space with id " + space.getId().toString(), e);
         }
     }
 
@@ -52,8 +55,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
         }
             return jpaEntities.stream().map(spaceMapper::toDomain).toList();
         } catch (DataAccessException e) {
+            log.error("Failed to retrieve data of spaces where user with id {}", id, e);
             throw new SpacePersistenceException(
-                    "Failed to retrieve data of spaces where user with id " + id + " is participant in: " + e.getMessage());
+                    "Failed to retrieve data of spaces where user with id " + id + " is participant in", e);
         }
     }
 
@@ -62,8 +66,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
         try {
              return spaceSpringDataRepository.existsStorageSpotByIdAndParticipantId(userId.value(), storageSpotId.value());
         } catch (DataAccessException e) {
+            log.error("Failed to validate the existence of the storage spot with id {} and the participancy of the user with id {} in it", storageSpotId, userId, e);
             throw new SpacePersistenceException(
-                    "Failed to validate the existence of the storage spot with id " + storageSpotId + " and the participancy of the user with id " + userId + " in it: " + e.getMessage());
+                    "Failed to validate the existence of the storage spot with id " + storageSpotId + " and the participancy of the user with id " + userId + " in it", e);
         }
     }
 
@@ -72,8 +77,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
         try {
         return spaceSpringDataRepository.existsSpaceByIdAndParticipantId(userId.value(), spaceId.value());
         } catch (DataAccessException e) {
+            log.error("Failed to validate the existence of the space with id {} and the participancy of the user with id {} in it", spaceId, userId, e);
             throw new SpacePersistenceException(
-                    "Failed to validate the existence of the space with id " + spaceId + " and the participancy of the user with id " + userId + " in it: " + e.getMessage());
+                    "Failed to validate the existence of the space with id " + spaceId + " and the participancy of the user with id " + userId + " in it", e);
         }
     }
 
@@ -92,8 +98,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
 
         } catch (DataAccessException e) {
             String storageSpotIdsString = storageSpotIds.stream().map(StorageSpotId::toString).collect(Collectors.joining(", "));
+            log.error("Failed to validate the accessibility of the storage spots with id {} and the participancy of the user with id {} in it", storageSpotIdsString, userId, e);
             throw new SpacePersistenceException(
-                    "Failed to validate the accessibility of the storage spots with id " + storageSpotIdsString + " and the participancy of the user with id " + userId + " in it: " + e.getMessage());
+                    "Failed to validate the accessibility of the storage spots with id " + storageSpotIdsString + " and the participancy of the user with id " + userId + " in it", e);
         }
 
     }
@@ -103,8 +110,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
         try {
         return spaceSpringDataRepository.findByIdWithRelations(spaceId.value()).map(spaceMapper::toDomain);
         } catch (DataAccessException e) {
+            log.error("Failed to retrieve the space data with id {}", spaceId, e);
             throw new SpacePersistenceException(
-                    "Failed to retrieve the space data with id " + spaceId + ": " + e.getMessage());
+                    "Failed to retrieve the space data with id " + spaceId, e);
         }
     }
 
@@ -118,8 +126,9 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
                 .toList();
         } catch (DataAccessException e) {
             String storageSpotIdsString = storageSpotIds.stream().map(StorageSpotId::toString).collect(Collectors.joining(", "));
+            log.error("Failed to retrieve the storage spots data of spots with id {}", storageSpotIdsString, e);
             throw new SpacePersistenceException(
-                    "Failed to retrieve the storage spots data of spots with id " + storageSpotIdsString + ": " + e.getMessage());
+                    "Failed to retrieve the storage spots data of spots with id " + storageSpotIdsString, e);
         }
     }
 
@@ -130,7 +139,8 @@ public class JpaSpaceRepositoryAdapter implements SpaceRepositoryPort {
                     .orElseThrow(() -> new ProductPersistenceException("Failed to save participant with id " + userId.toString() + " in space with id " + spaceId + " because the space was not found."));
             spaceParticipantSpringDataRepository.save(spaceParticipantMapper.toEntity(spaceEntity, userId, clock));
         } catch (DataAccessException e){
-            throw new ProductPersistenceException("Failed to save participant with id " + userId.toString() + " in space with id " + spaceId + ". " + e.getMessage());
+            log.error("Failed to save participant with id {} in space with id {}", userId.toString(), spaceId, e);
+            throw new SpacePersistenceException("Failed to save participant with id " + userId + " in space with id " + spaceId, e);
         }
     }
 }
