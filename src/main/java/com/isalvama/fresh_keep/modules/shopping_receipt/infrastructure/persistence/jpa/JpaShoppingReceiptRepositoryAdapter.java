@@ -36,8 +36,8 @@ public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepos
     @Override
     public void update(ShoppingReceipt shoppingReceipt) {
         try {
-        jpaRepository.findById(shoppingReceipt.getId().value()).map(
-                entity -> {
+            jpaRepository.findById(shoppingReceipt.getId().value())
+                    .map(entity -> {
                     entity.update(
                             shoppingReceipt.getPurchaseDate().atStartOfDay(ZoneOffset.UTC).toInstant(),
                             shoppingReceipt.getStoreName(),
@@ -45,8 +45,7 @@ public class JpaShoppingReceiptRepositoryAdapter implements ShoppingReceiptRepos
                     );
                     jpaRepository.saveAndFlush(entity);
                     return entity;
-                }
-        ).orElseGet(() -> jpaRepository.saveAndFlush(shoppingReceiptMapper.toEntity(shoppingReceipt)));
+                }).orElseThrow(() -> new ShoppingReceiptPersistenceException("shopping receipt with id " + shoppingReceipt.getId() + " not found. Unable to perform the update."));
         } catch (DataAccessException e) {
             log.error("Failed to update Shopping Receipt with id {}", shoppingReceipt.getId().toString(), e);
             throw new ShoppingReceiptPersistenceException("Failed to update Shopping Receipt with id " + shoppingReceipt.getId().toString(), e);
