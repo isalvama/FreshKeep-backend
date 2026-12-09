@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.MimeType;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -93,7 +95,6 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
         String promptText = promptBuilder.build(PROCESS_TEMPLATE_PROMPT_TEXT, processNewShoppingReceiptDto, converter);
-        log.info("GenAiShoppingReceiptProcessorAdapter.process: promptText built by promptBuilder.build: {}", promptText);
 
         MultipartFile file = processNewShoppingReceiptDto.file();
 
@@ -101,7 +102,6 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
                 .text(promptText)
                 .media(new Media(MimeType.valueOf(file.getContentType()), file.getResource()))
                 .build();
-        log.info("GenAiShoppingReceiptProcessorAdapter.process: userMessage built: {}", userMessage);
 
         GoogleGenAiChatOptions chatOptions = GoogleGenAiChatOptions.builder()
                 .model(chatModel.getOptions().getModel())
@@ -109,21 +109,28 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
                 .responseSchema(converter.getJsonSchema())
                 .build();
 
-        log.info("GenAiShoppingReceiptProcessorAdapter.process: chatOptions built: {}", chatOptions);
-
+        long start = System.nanoTime();
         ChatResponse response;
         try {
             response = chatModel.call(new Prompt(userMessage, chatOptions));
-            log.info("GenAiShoppingReceiptProcessorAdapter.process: chat model call processed");
         } catch (RuntimeException e) {
-            log.info("GenAiShoppingReceiptProcessorAdapter.process: chat model threw an exception: {}", e.getMessage());
+            log.warn("GenAiShoppingReceiptProcessorAdapter.process: call to Gemini (model={}) failed after {} ms: {} - {}",
+                    chatModel.getOptions().getModel(),
+                    Duration.ofNanos(System.nanoTime() - start).toMillis(),
+                    e.getClass().getSimpleName(),
+                    e.getMessage());
             throw genAiExceptionTranslator.translate(e);
         }
+
+        log.info("GenAiShoppingReceiptProcessorAdapter.process: call to Gemini (model={}) completed in {} ms",
+                chatModel.getOptions().getModel(),
+                Duration.ofNanos(System.nanoTime() - start).toMillis()
+        );
 
         try {
             return parser.parseAndValidate(response, converter);
         } catch (RuntimeException e) {
-            log.info("GenAiShoppingReceiptProcessorAdapter.process: parser threw an exception: {}: {}", e.getClass().getSimpleName(), e.getMessage());
+            log.warn("GenAiShoppingReceiptProcessorAdapter.process: ReceiptExtractionParser.parseAndValidate threw an exception {}", e.getClass().getSimpleName(), e);
             throw e;
         }
     }
@@ -135,38 +142,39 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
         String promptText = promptBuilder.build(REPROCESS_TEMPLATE_PROMPT_TEXT, processShoppingReceiptFlaggedProdsDto, converter);
-        log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: promptText built by promptBuilder.build: {}", promptText);
 
         var userMessage = UserMessage.builder()
                 .text(promptText)
                 .media(toMedia(processShoppingReceiptFlaggedProdsDto.imageBytes(), processShoppingReceiptFlaggedProdsDto.mimeType()))
                 .build();
-        log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: userMessage built: {}", userMessage);
-
 
         GoogleGenAiChatOptions chatOptions = GoogleGenAiChatOptions.builder()
                 .model(chatModel.getOptions().getModel())
                 .responseMimeType("application/json")
                 .responseSchema(converter.getJsonSchema())
                 .build();
-        log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: chatOptions built: {}", chatOptions);
 
+        long start = System.nanoTime();
         ChatResponse response;
         try {
             response = chatModel.call(new Prompt(userMessage, chatOptions));
-            log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: chat model call processed");
         } catch (RuntimeException e) {
-            log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: chat model threw an exception: {}", e.getMessage());
+            log.warn("GenAiShoppingReceiptProcessorAdapter.reprocess: call to Gemini (model={}) failed after {} ms: {} - {}",
+                    chatModel.getOptions().getModel(),
+                    Duration.ofNanos(System.nanoTime() - start).toMillis(),
+                    e.getClass().getSimpleName(),
+                    e.getMessage());
             throw genAiExceptionTranslator.translate(e);
         }
 
-        log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: raw response text: {}",
-                response.getResult() != null ? response.getResult().getOutput().getText() : null);
+        log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: call to Gemini (model={}) completed in {} ms",
+                chatModel.getOptions().getModel(),
+                Duration.ofNanos(System.nanoTime() - start).toMillis());
 
         try {
             return parser.parseAndValidate(response, converter);
         } catch (RuntimeException e) {
-            log.info("GenAiShoppingReceiptProcessorAdapter.reprocess: parser threw an exception: {}: {}", e.getClass().getSimpleName(), e.getMessage());
+            log.warn("GenAiShoppingReceiptProcessorAdapter.reprocess: ReceiptExtractionParser.parseAndValidate threw an exception {}", e.getClass().getSimpleName(), e);
             throw e;
         }
     }
