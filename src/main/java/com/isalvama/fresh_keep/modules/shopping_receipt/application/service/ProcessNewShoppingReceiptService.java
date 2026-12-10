@@ -30,6 +30,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProcessNewShoppingReceiptService implements ProcessNewShoppingReceiptUseCase {
 
+    private final FileUploadValidator fileUploadValidator;
     private final SpaceLookUpPort spaceLookUpPort;
     private final ProductCategoriesLookUpPort productCategoriesLookUpPort;
     private final LanguageResolver languageResolver;
@@ -46,6 +47,8 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
         if (command.file().isEmpty()){
             throw new InvalidReceiptImageException("File cannot be empty.");
         }
+
+        fileUploadValidator.validate(command.file());
 
         List<StorageSpotDto> storageSpotDtos = spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(
                 GetStorageSpotsDto.create(command.spaceId(), command.creatorId())
