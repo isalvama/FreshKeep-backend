@@ -63,7 +63,8 @@ public class ShoppingReceiptController {
             @ApiResponse(responseCode = "201", description = "Draft receipt created",
                     content = @Content(schema = @Schema(implementation = ProcessNewShoppingReceiptResponse.class))),
             @ApiResponse(responseCode = "400", description = "file missing or the multipart body is malformed, file is present but " +
-                    "empty, spaceId path variable is not a valid UUID, the space does not exist, or language is blank",
+                    "empty or not a valid image (JPEG/PNG/GIF/BMP/WBMP/HEIC only, validated by bytes, not Content-Type), " +
+                    "spaceId path variable is not a valid UUID, the space does not exist, or language is blank",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "401", description = "No/invalid/expired bearer token",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class))),

@@ -308,7 +308,12 @@ return parser.parseAndValidate(response, converter);
 
 #### The receipt pipeline: extract → review → re-extract
 
-The three adapters combine into a two-model check on receipt extraction:
+The three adapters combine into a two-model check on receipt extraction. Before anything reaches an AI model,
+`FileUploadValidator` checks the uploaded `MultipartFile` is actually an image: it decodes the bytes with `ImageIO`
+(JPEG/PNG/GIF/BMP/WBMP) and additionally accepts HEIC/HEIF by sniffing the ISO-BMFF `ftyp` brand (`heic`/`heix`/`hevc`/
+`hevx`/`mif1`/`msf1`/`heif`) — iPhones upload HEIC by default and the JDK has no HEIC reader. It inspects the bytes, not
+the client-declared `Content-Type`, and throws `InvalidReceiptImageException` (400) for empty, unreadable, or non-image
+files before any AI call or upload.
 
 1. **Extract (Gemini).** `ProcessNewShoppingReceiptService` calls `process(...)`. The prompt asks for one entry per purchased unit (6 × milk becomes 6 entries) but one entry for a multipack sold as a single item, a per-unit price, an estimated shelf life → expiration date, and a suggested storage spot ID. If the image isn't a legible receipt, the model must fill `errorReason` and return an empty product list.
 2. **Deterministic clean-up (no AI).** Before anything is trusted, the service fixes what the model can get wrong: `ExtractionDataRectifier` clamps a future purchase date to today and shifts every product's expiration date by the same number of days. `StorageSpotSuggestionResolver` replaces any suggested storage spot ID that isn't one of the user's spots with the first spot of the preferred type for that product type (from `product`'s mapping), or leaves it empty.

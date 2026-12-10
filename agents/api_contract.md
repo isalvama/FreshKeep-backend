@@ -564,6 +564,13 @@ Consumes `multipart/form-data`.
 | `file`     | file part     | required (`@NotNull`) — the receipt image |
 | `language` | string        | required (`@NotBlank`) — see [Language field](#language-field) below |
 
+The uploaded `file` is validated **by its bytes, not its declared `Content-Type`**: `FileUploadValidator` decodes it with
+`ImageIO` (accepting JPEG/PNG/GIF/BMP/WBMP) and additionally accepts HEIC/HEIF by sniffing the ISO-BMFF `ftyp` brand
+(`heic`/`heix`/`hevc`/`hevx`/`mif1`/`msf1`/`heif`) — iPhones upload HEIC by default and the JDK has no HEIC reader. A
+file that is empty, unreadable, or decodes to nothing (and isn't HEIC) is rejected with `400 InvalidReceiptImageException`.
+A renamed non-image (e.g. text bytes declared as `image/jpeg`) is still rejected, and a real image declared with a wrong
+MIME type is still accepted — the declared type is ignored for validation.
+
 This step uploads and AI-extracts the receipt, persisting two things: the uploaded image as a `ReceiptImage`, and a
 **draft** `ShoppingReceipt` carrying the extracted `purchaseShoppingDate`/`storeName`. No `Product`s are persisted
 yet — the extracted data is returned to the client for review, and the draft's `shoppingReceiptId` (first field of
@@ -627,7 +634,7 @@ Notes on this shape:
 | Status | Condition | Body title |
 |--------|-----------|------------|
 | 400 Bad Request | `file` missing, or malformed multipart body | "Validation Error In Body Data" / "Message Not Readable" |
-| 400 Bad Request | `file` is present but empty (`InvalidReceiptImageException`) | "Business Rule Error" |
+| 400 Bad Request | `file` is present but empty, unreadable, or not a valid image (`InvalidReceiptImageException`) | "Business Rule Error" |
 | 400 Bad Request | `spaceId` path variable is not a valid UUID | "Validation Error in Parameter" |
 | 400 Bad Request | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error" |
 | 401/403 | Auth failures — see [shared error responses](#shared-error-responses) | — |

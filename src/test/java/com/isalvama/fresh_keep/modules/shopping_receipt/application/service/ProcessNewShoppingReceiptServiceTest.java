@@ -35,6 +35,8 @@ import static org.mockito.Mockito.*;
 class ProcessNewShoppingReceiptServiceTest {
 
     @Mock
+    private FileUploadValidator fileValidator;
+    @Mock
     private SpaceLookUpPort spaceLookUpPort;
     @Mock
     private ProductCategoriesLookUpPort productCategoriesLookUpPort;
@@ -84,6 +86,7 @@ class ProcessNewShoppingReceiptServiceTest {
     @BeforeEach
     void setUp() {
         service = new ProcessNewShoppingReceiptService(
+                fileValidator,
                 spaceLookUpPort,
                 productCategoriesLookUpPort,
                 languageResolver,
@@ -109,13 +112,29 @@ class ProcessNewShoppingReceiptServiceTest {
     }
 
     @Test
+    void execute_doesNotCallAnyInjectedClassWhenFileValidatorThrowsInvalidReceiptImageException() {
+        MockMultipartFile invalidFile = new MockMultipartFile(
+                "file", "not-an-image.jpg", "image/jpeg", new byte[]{1, 2, 3, 4, 5});
+        doThrow(InvalidReceiptImageException.class).when(fileValidator).validate(any(MultipartFile.class));
+        ProcessNewShoppingReceiptCommand invalidFileCommand = new ProcessNewShoppingReceiptCommand(invalidFile, creatorId, spaceId, language);
+
+        assertThrows(InvalidReceiptImageException.class, () -> service.execute(invalidFileCommand));
+
+        verify(fileValidator).validate(invalidFile);
+
+        verifyNoInteractions(spaceLookUpPort, productCategoriesLookUpPort, languageResolver, shoppingReceiptProcessorPort,
+                extractionReviewerPort, imageStoragePort, extractionDataRectifier, spotSuggestionResolver,
+                shoppingReceiptDraftSaver);
+    }
+
+    @Test
     void execute_throwsInvalidReceiptImageExceptionWhenFileIsEmpty() {
         MultipartFile emptyFile = new MockMultipartFile("file", "receipt.jpg", "image/jpeg", new byte[0]);
         ProcessNewShoppingReceiptCommand emptyFileCommand = new ProcessNewShoppingReceiptCommand(emptyFile, creatorId, spaceId, language);
 
         assertThrows(InvalidReceiptImageException.class, () -> service.execute(emptyFileCommand));
 
-        verifyNoInteractions(spaceLookUpPort, productCategoriesLookUpPort, languageResolver, shoppingReceiptProcessorPort,
+        verifyNoInteractions(fileValidator, spaceLookUpPort, productCategoriesLookUpPort, languageResolver, shoppingReceiptProcessorPort,
                 extractionReviewerPort, imageStoragePort, extractionDataRectifier, spotSuggestionResolver,
                 shoppingReceiptDraftSaver);
     }
@@ -131,6 +150,7 @@ class ProcessNewShoppingReceiptServiceTest {
 
         ProcessNewShoppingReceiptResult result = service.execute(command);
 
+        verify(fileValidator).validate(file);
         verify(shoppingReceiptDraftSaver).saveDraft(receiptImageCaptor.capture(), any());
         String expectedReceiptImageId = receiptImageCaptor.getValue().getId().toString();
 
@@ -157,6 +177,7 @@ class ProcessNewShoppingReceiptServiceTest {
 
         service.execute(command);
 
+        verify(fileValidator).validate(file);
         verify(spaceLookUpPort).getStorageSpotsBySpaceIdAndParticipantId(GetStorageSpotsDto.create(spaceId, creatorId));
         verify(languageResolver).resolve(language);
 
@@ -193,6 +214,7 @@ class ProcessNewShoppingReceiptServiceTest {
 
         ProcessNewShoppingReceiptResult result = service.execute(command);
 
+        verify(fileValidator).validate(file);
         assertEquals(List.of(), result.flaggedProducts());
         verify(imageStoragePort).upload(file, "shopping_receipts/receipts");
         verify(shoppingReceiptDraftSaver).saveDraft(any(), any());
