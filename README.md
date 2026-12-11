@@ -283,7 +283,7 @@ All three adapters follow the same four steps:
    - `{language}`: the language product names should be written in (resolved by `LanguageResolver`).
    - `{today}`: rendered from the injected `Clock`, so it's deterministic in tests.
 2. **Ask for structured output.** A `BeanOutputConverter<T>` is created for the expected result type (`ReceiptExtraction`, `ReceiptExtractionToReview`, `LocalDate`). Its JSON schema is used twice: in the prompt, through the `{format}` placeholder, *and* as a hard constraint in the provider's chat options. GenAI takes `responseMimeType("application/json")` + `responseSchema(...)`, Ollama takes `outputSchema(...)`. The model is forced to return JSON matching the DTO rather than prose.
-3. **Call the model.** GenAI attaches the image to the `UserMessage` as `Media`. On `process` it comes from the DTO's `fileContent` bytes and `fileMimeType` — the image bytes and MIME type the controller already extracted and validated from the upload (the use case never sees `MultipartFile`). On `reprocess` it's the stored image's bytes, fetched back from image storage, plus its MIME type. Ollama calls are text-only.
+3. **Call the model.** GenAI attaches the image to the `UserMessage` as `Media`. On `process` it comes from the uploaded `MultipartFile`. On `reprocess` it's the stored image's bytes, fetched back from image storage, plus its MIME type. Ollama calls are text-only.
 4. **Parse and validate the response** before returning anything to the service (see below).
 
 ```java
@@ -293,7 +293,7 @@ String promptText = promptBuilder.build(PROCESS_TEMPLATE_PROMPT_TEXT, dto, conve
 
 var userMessage = UserMessage.builder()
         .text(promptText)
-        .media(toMedia(processNewShoppingReceiptDto.fileContent(), processNewShoppingReceiptDto.fileMimeType()))
+        .media(new Media(MimeType.valueOf(file.getContentType()), file.getResource()))
         .build();
 
 GoogleGenAiChatOptions chatOptions = GoogleGenAiChatOptions.builder()
@@ -308,14 +308,12 @@ return parser.parseAndValidate(response, converter);
 
 #### The receipt pipeline: extract → review → re-extract
 
-The three adapters combine into a two-model check on receipt extraction. The upload is validated once, at the web
-boundary, before anything reaches a use case or an AI model. `FileUploadValidator` (`infrastructure/web`) takes the raw
-`MultipartFile`, decodes its bytes with `ImageIO` (JPEG/PNG/GIF/BMP/WBMP) and additionally accepts HEIC/HEIF by sniffing
-the ISO-BMFF `ftyp` brand (`heic`/`heix`/`hevc`/`hevx`/`mif1`/`msf1`/`heif`) — iPhones upload HEIC by default and the JDK
-has no HEIC reader. It sniffs the bytes, not the client-declared `Content-Type`, and returns a `FileDto` (the content
-bytes plus a sniffed MIME type), throwing `InvalidReceiptImageException` (400) for empty, unreadable, or non-image files.
-The controller then passes that `FileDto`'s fields into `ProcessNewShoppingReceiptCommand` (`fileContent` + `fileMimeType`),
-so the command, the AI DTO and `ImageStoragePort` all carry `byte[]` + MIME type — never `MultipartFile`.
+The three adapters combine into a two-model check on receipt extraction. Before anything reaches an AI model,
+`FileUploadValidator` checks the uploaded `MultipartFile` is actually an image: it decodes the bytes with `ImageIO`
+(JPEG/PNG/GIF/BMP/WBMP) and additionally accepts HEIC/HEIF by sniffing the ISO-BMFF `ftyp` brand (`heic`/`heix`/`hevc`/
+`hevx`/`mif1`/`msf1`/`heif`) — iPhones upload HEIC by default and the JDK has no HEIC reader. It inspects the bytes, not
+the client-declared `Content-Type`, and throws `InvalidReceiptImageException` (400) for empty, unreadable, or non-image
+files before any AI call or upload.
 
 1. **Extract (Gemini).** `ProcessNewShoppingReceiptService` calls `process(...)`. The prompt asks for one entry per purchased unit (6 × milk becomes 6 entries) but one entry for a multipack sold as a single item, a per-unit price, an estimated shelf life → expiration date, and a suggested storage spot ID. If the image isn't a legible receipt, the model must fill `errorReason` and return an empty product list.
 2. **Deterministic clean-up (no AI).** Before anything is trusted, the service fixes what the model can get wrong: `ExtractionDataRectifier` clamps a future purchase date to today and shifts every product's expiration date by the same number of days. `StorageSpotSuggestionResolver` replaces any suggested storage spot ID that isn't one of the user's spots with the first spot of the preferred type for that product type (from `product`'s mapping), or leaves it empty.

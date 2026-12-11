@@ -10,6 +10,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.ProcessReceiptToRectifyDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.RectifiedReceiptDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ReceiptImage;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidReceiptImageException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ShoppingReceipt;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.value_object.AssetId;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ProductReviewFlag;
@@ -29,6 +30,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProcessNewShoppingReceiptService implements ProcessNewShoppingReceiptUseCase {
 
+    private final FileUploadValidator fileUploadValidator;
     private final SpaceLookUpPort spaceLookUpPort;
     private final ProductCategoriesLookUpPort productCategoriesLookUpPort;
     private final LanguageResolver languageResolver;
@@ -42,6 +44,11 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
 
     @Override
     public ProcessNewShoppingReceiptResult execute(ProcessNewShoppingReceiptCommand command) {
+        if (command.file().isEmpty()){
+            throw new InvalidReceiptImageException("File cannot be empty.");
+        }
+
+        fileUploadValidator.validate(command.file());
 
         List<StorageSpotDto> storageSpotDtos = spaceLookUpPort.getStorageSpotsBySpaceIdAndParticipantId(
                 GetStorageSpotsDto.create(command.spaceId(), command.creatorId())
@@ -50,8 +57,7 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
 
         ReceiptExtraction extraction = shoppingReceiptProcessorPort.process(
                 new ProcessNewShoppingReceiptDto(
-                        command.fileContent(),
-                        command.fileMimeType(),
+                        command.file(),
                         storageSpotDtos,
                         clock,
                         categories.productTypes(),
@@ -71,12 +77,12 @@ public class ProcessNewShoppingReceiptService implements ProcessNewShoppingRecei
             log.warn("The AiReceiptExtractionReviewerPort.execute() threw an exception. productsToReview is initialized as an empty list.", e);
         }
 
-        String assetId = imageStoragePort.upload(command.fileContent(), command.fileMimeType(), "shopping_receipts/receipts");
+        String assetId = imageStoragePort.upload(command.file(), "shopping_receipts/receipts");
 
         final ReceiptImage receiptImage;
         final ShoppingReceipt shoppingReceipt;
         try {
-            receiptImage = ReceiptImage.create(AssetId.of(assetId), command.fileMimeType());
+            receiptImage = ReceiptImage.create(AssetId.of(assetId), command.file().getContentType());
             shoppingReceipt = ShoppingReceipt.createDraft(
                     UserId.from(command.creatorId()),
                     SpaceId.from(command.spaceId()),
