@@ -14,7 +14,6 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.in.resu
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.in.result.SuggestedStorageSpotResult;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.mapper.ShoppingReceiptCommandMapper;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.mapper.ShoppingReceiptResponseMapper;
-import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.other.FileDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.ProcessNewShoppingReceiptResponse;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.ShoppingReceiptProductResponse;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.ShoppingReceiptResponse;
@@ -97,9 +96,6 @@ class ShoppingReceiptControllerTest {
     @MockitoBean
     private ShoppingReceiptResponseMapper mapper;
 
-    @MockitoBean
-    private FileUploadValidator fileUploadValidator;
-
     private RequestPostProcessor asUser() {
         CustomUserPrincipal principal = new CustomUserPrincipal("account-id", "user@email.com", "hash", USER_ID, null, List.of("USER"));
         return authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
@@ -164,7 +160,6 @@ class ShoppingReceiptControllerTest {
                 "shopping-receipt-id", "receipt-image-id", List.of(new SuggestedStorageSpotResult("fridge-id", "Fridge", "FRIDGE")),
                 LocalDate.of(2026, 9, 1), "SuperMart", List.of(), List.of());
         when(processNewShoppingReceiptUseCase.execute(any())).thenReturn(result);
-        when(fileUploadValidator.validate(any())).thenReturn(new FileDto("fake-image-content".getBytes(), "image/jpeg"));
 
         ProcessNewShoppingReceiptResponse response = new ProcessNewShoppingReceiptResponse(
                 "shopping-receipt-id", "receipt-image-id", List.of(new SuggestedStorageSpotResponse("fridge-id", "Fridge", "FRIDGE")),
@@ -190,7 +185,6 @@ class ShoppingReceiptControllerTest {
         when(processNewShoppingReceiptUseCase.execute(any())).thenReturn(result);
         when(mapper.toResponse((ProcessNewShoppingReceiptResult) any())).thenReturn(
                 new ProcessNewShoppingReceiptResponse("shopping-receipt-id", "receipt-image-id", List.of(), LocalDate.now(), "SuperMart", List.of(), List.of()));
-        when(fileUploadValidator.validate(any())).thenReturn(new FileDto("fake-image-content".getBytes(), "image/jpeg"));
 
         mockMvc.perform(multipart(BASE_URL.formatted(SPACE_ID))
                         .file(validFile())

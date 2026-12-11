@@ -10,7 +10,6 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.in.resu
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.in.result.ShoppingReceiptResult;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.mapper.ShoppingReceiptCommandMapper;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.mapper.ShoppingReceiptResponseMapper;
-import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.other.FileDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.request.ConfirmShoppingReceiptRequest;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.request.ProcessNewShoppingReceiptRequest;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.request.ReProcessShoppingReceiptRequest;
@@ -46,7 +45,6 @@ public class ShoppingReceiptController {
     private final ProcessNewShoppingReceiptUseCase processNewShoppingReceiptUseCase;
     private final ReProcessShoppingReceiptUseCase reProcessShoppingReceiptUseCase;
     private final ConfirmShoppingReceiptUseCase confirmShoppingReceiptUseCase;
-    private final FileUploadValidator fileUploadValidator;
     private final ShoppingReceiptResponseMapper responseMapper;
     private final ShoppingReceiptCommandMapper commandMapper;
 
@@ -92,9 +90,7 @@ public class ShoppingReceiptController {
             @Valid @ModelAttribute ProcessNewShoppingReceiptRequest request,
             @AuthenticationPrincipal(expression = "userId") String userId) {
 
-        FileDto fileDto = fileUploadValidator.validate(request.file());
-
-        ProcessNewShoppingReceiptCommand command = commandMapper.toProcessNewShoppingReceiptCommand(spaceId, userId, fileDto.content(), fileDto.contentType(), request.language());
+        ProcessNewShoppingReceiptCommand command = commandMapper.toProcessNewShoppingReceiptCommand(spaceId, request, userId);
 
         ProcessNewShoppingReceiptResult result = processNewShoppingReceiptUseCase.execute(command);
 
