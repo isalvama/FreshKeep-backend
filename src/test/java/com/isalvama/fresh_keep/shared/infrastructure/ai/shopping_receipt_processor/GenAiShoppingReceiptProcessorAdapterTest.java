@@ -20,6 +20,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -54,13 +56,11 @@ class GenAiShoppingReceiptProcessorAdapterTest {
         when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().model("gemini-3.7-flash").build());
     }
 
-    private final byte[] fileContent = "fake-image-content".getBytes();
-    private final String fileMimeType = "image/jpeg";
+    private final MultipartFile file = new MockMultipartFile("file", "receipt.jpg", "image/jpeg", "fake-image-content".getBytes());
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-01T10:00:00Z"), ZoneOffset.UTC);
 
     private final ProcessNewShoppingReceiptDto dto = new ProcessNewShoppingReceiptDto(
-            fileContent,
-            fileMimeType,
+            file,
             List.of(),
             clock,
             List.of("DAIRY"),

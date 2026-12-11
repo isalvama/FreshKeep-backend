@@ -14,13 +14,12 @@ import java.util.List;
 
 @Component
 public class ShoppingReceiptCommandMapper {
-    public ProcessNewShoppingReceiptCommand toProcessNewShoppingReceiptCommand (String spaceId, String userId, byte[] fileContent, String fileMimeType, String language){
+    public ProcessNewShoppingReceiptCommand toProcessNewShoppingReceiptCommand (String spaceId, ProcessNewShoppingReceiptRequest request, String userId){
         return new ProcessNewShoppingReceiptCommand(
+                request.file(),
                 userId,
                 spaceId,
-                fileContent,
-                fileMimeType,
-                language
+                request.language()
         );
     }
 

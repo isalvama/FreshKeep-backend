@@ -8,6 +8,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto
 import com.isalvama.fresh_keep.shared.infrastructure.ai.ProductExtractionsPromptFormatter;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -24,16 +25,19 @@ class PromptBuilderTest {
 
     private final PromptBuilder promptBuilder = new PromptBuilder();
     private final BeanOutputConverter<ReceiptExtraction> converter = new BeanOutputConverter<>(ReceiptExtraction.class);
-    private final byte[] fileContent = "fake-image-content".getBytes();
-    private final String fileMimeType = "image/jpeg";
+    private final MockMultipartFile file = new MockMultipartFile(
+            "file",
+            "receipt.jpg",
+            "image/jpeg",
+            "fake-image-content".getBytes()
+    );
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-01T10:00:00Z"), ZoneOffset.UTC);
     private final String language = "English";
 
     @Test
     void build_rendersEveryPlaceholderWithTheExactExpectedValue() {
         ProcessNewShoppingReceiptDto dto = new ProcessNewShoppingReceiptDto(
-                fileContent,
-                fileMimeType,
+                file,
                 List.of(
                         StorageSpotDto.create("fridge-id", "Fridge", "FRIDGE"),
                         StorageSpotDto.create("pantry-id", "Pantry", "PANTRY"),
@@ -60,8 +64,7 @@ class PromptBuilderTest {
     @Test
     void build_leavesNoPlaceholderTokenUnresolved() {
         ProcessNewShoppingReceiptDto dto = new ProcessNewShoppingReceiptDto(
-                fileContent,
-                fileMimeType,
+                file,
                 List.of(StorageSpotDto.create("fridge-id", "Fridge", "FRIDGE")),
                 clock,
                 List.of("DAIRY"),
@@ -82,8 +85,7 @@ class PromptBuilderTest {
     @Test
     void build_joinsSingleElementListsWithoutStraySeparators() {
         ProcessNewShoppingReceiptDto dto = new ProcessNewShoppingReceiptDto(
-                fileContent,
-                fileMimeType,
+                file,
                 List.of(StorageSpotDto.create("fridge-id", "Fridge", "FRIDGE")),
                 clock,
                 List.of("DAIRY"),

@@ -15,7 +15,9 @@ import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Map;
@@ -54,8 +56,7 @@ class CloudinaryImageStorageAdapterTest {
 
     private CloudinaryImageStorageAdapter adapter;
 
-    private final byte[] fileContent = "fake-image-content".getBytes();
-    private final String fileMimeType = "image/jpeg";
+    private final MultipartFile file = new MockMultipartFile("file", "receipt.jpg", "image/jpeg", "fake-image-content".getBytes());
 
     @BeforeEach
     void setUp() {
@@ -65,7 +66,9 @@ class CloudinaryImageStorageAdapterTest {
 
     @Test
     void upload_throwsImageStorageExceptionWhenFileIsEmpty() {
-        Exception exception = assertThrows(ImageStorageException.class, () -> adapter.upload(new byte[0], "image/jpeg", "shopping_receipts/receipts"));
+        MultipartFile emptyFile = new MockMultipartFile("file", "receipt.jpg", "image/jpeg", new byte[0]);
+
+        Exception exception = assertThrows(ImageStorageException.class, () -> adapter.upload(emptyFile, "shopping_receipts/receipts"));
 
         assertTrue(exception.getMessage().contains("empty"));
         verifyNoInteractions(cloudinary);
@@ -76,7 +79,7 @@ class CloudinaryImageStorageAdapterTest {
         when(cloudinary.uploader()).thenReturn(uploader);
         when(uploader.upload(any(byte[].class), any(Map.class))).thenReturn(Map.of("public_id", "shopping_receipts/receipts/abc123"));
 
-        String result = adapter.upload(fileContent, fileMimeType, "shopping_receipts/receipts");
+        String result = adapter.upload(file, "shopping_receipts/receipts");
 
         assertEquals("shopping_receipts/receipts/abc123", result);
     }
@@ -86,16 +89,15 @@ class CloudinaryImageStorageAdapterTest {
         when(cloudinary.uploader()).thenReturn(uploader);
         when(uploader.upload(any(byte[].class), any(Map.class))).thenReturn(Map.of("public_id", "some-id"));
 
-        adapter.upload(fileContent, fileMimeType, "shopping_receipts/receipts");
+        adapter.upload(file, "shopping_receipts/receipts");
 
         ArgumentCaptor<byte[]> bytesCaptor = ArgumentCaptor.forClass(byte[].class);
         ArgumentCaptor<Map> optionsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(uploader).upload(bytesCaptor.capture(), optionsCaptor.capture());
 
-        assertArrayEquals(fileContent, bytesCaptor.getValue());
+        assertArrayEquals(file.getBytes(), bytesCaptor.getValue());
         assertEquals("image", optionsCaptor.getValue().get("resource_type"));
         assertEquals("shopping_receipts/receipts", optionsCaptor.getValue().get("folder"));
-        assertEquals("image/jpeg", optionsCaptor.getValue().get("mimeType"));
         assertEquals(false, optionsCaptor.getValue().get("overwrite"));
     }
 
@@ -105,7 +107,7 @@ class CloudinaryImageStorageAdapterTest {
         IOException original = new IOException("network error");
         when(uploader.upload(any(byte[].class), any(Map.class))).thenThrow(original);
 
-        Exception exception = assertThrows(ImageStorageException.class, () -> adapter.upload(fileContent, fileMimeType, "shopping_receipts/receipts"));
+        Exception exception = assertThrows(ImageStorageException.class, () -> adapter.upload(file, "shopping_receipts/receipts"));
 
         assertTrue(exception.getMessage().contains("failed to upload"));
         assertSame(original, exception.getCause());
