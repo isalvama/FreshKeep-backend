@@ -4,6 +4,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.Invalid
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.other.FileDto;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -51,13 +52,21 @@ class FileUploadValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif"})
-    void validate_acceptsEveryHeifBrand(String brand) {
+    @CsvSource({
+            "heic,image/heic",
+            "heix,image/heic",
+            "hevc,image/heic",
+            "hevx,image/heic",
+            "mif1,image/heif",
+            "msf1,image/heif",
+            "heif,image/heif"
+    })
+    void validate_acceptsEveryHeifBrand(String brand, String expectedContentType) {
         MockMultipartFile file = new MockMultipartFile("file", "receipt.heic", "image/heic", heicBytes(brand));
 
         FileDto result = validator.validate(file);
 
-        assertEquals("image/heic", result.contentType());
+        assertEquals(expectedContentType, result.contentType());
     }
 
     @ParameterizedTest

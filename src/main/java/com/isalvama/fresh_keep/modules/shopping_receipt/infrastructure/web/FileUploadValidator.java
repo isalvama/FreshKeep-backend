@@ -18,7 +18,8 @@ import java.util.Set;
 @Component
 public class FileUploadValidator {
 
-    private static final Set<String> HEIC_BRANDS = Set.of("heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif");
+    private static final Set<String> HEIF_BRANDS = Set.of("heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif");
+    private static final Set<String> HEVC_BRANDS = Set.of("heic", "heix", "hevc", "hevx");
 
     public FileDto validate(MultipartFile file) {
         if (file.isEmpty()) {
@@ -40,8 +41,9 @@ public class FileUploadValidator {
     }
 
     private String sniffContentType(byte[] content) {
-        if (isHeic(content)) {
-            return "image/heic";
+        String brand = heifBrand(content);
+        if (brand != null) {
+            return HEVC_BRANDS.contains(brand) ? "image/heic" : "image/heif";
         }
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
             if (input == null) {
@@ -62,14 +64,14 @@ public class FileUploadValidator {
         }
     }
 
-    private boolean isHeic(byte[] b) {
+    private String heifBrand(byte[] b) {
         if (b.length < 12) {
-            return false;
+            return null;
         }
         if (b[4] != 'f' || b[5] != 't' || b[6] != 'y' || b[7] != 'p') {
-            return false;
+            return null;
         }
         String brand = new String(b, 8, 4, StandardCharsets.US_ASCII);
-        return HEIC_BRANDS.contains(brand);
+        return HEIF_BRANDS.contains(brand) ? brand : null;
     }
 }
