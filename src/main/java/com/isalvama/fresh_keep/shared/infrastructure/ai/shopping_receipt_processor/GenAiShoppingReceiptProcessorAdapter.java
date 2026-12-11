@@ -18,7 +18,6 @@ import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MimeType;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Duration;
 
@@ -96,11 +95,9 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
 
         String promptText = promptBuilder.build(PROCESS_TEMPLATE_PROMPT_TEXT, processNewShoppingReceiptDto, converter);
 
-        MultipartFile file = processNewShoppingReceiptDto.file();
-
         var userMessage = UserMessage.builder()
                 .text(promptText)
-                .media(new Media(MimeType.valueOf(file.getContentType()), file.getResource()))
+                .media(toMedia(processNewShoppingReceiptDto.fileContent(), processNewShoppingReceiptDto.fileMimeType()))
                 .build();
 
         GoogleGenAiChatOptions chatOptions = GoogleGenAiChatOptions.builder()
