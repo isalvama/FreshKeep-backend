@@ -28,6 +28,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.validator.constraints.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -85,7 +86,7 @@ public class SpaceController {
 
         URI location = ServletUriComponentsBuilder
                 .fromCurrentRequest()
-                .path("/{id}")
+                .path("/{spaceId}/overview")
                 .buildAndExpand(result.id())
                 .toUri();
 
@@ -182,13 +183,7 @@ public class SpaceController {
 
         CreateSpaceInvitationResult result = createSpaceInvitationUseCase.execute(new CreateSpaceInvitationCommand(spaceId, userId));
 
-        URI location = ServletUriComponentsBuilder
-                .fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(result.id())
-                .toUri();
-
-        return ResponseEntity.created(location).body(mapper.toResponse(result));
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(result));
     }
 
     @PostMapping("/invitations/{token}/join")
