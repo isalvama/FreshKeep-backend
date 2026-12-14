@@ -23,10 +23,9 @@ public class ShoppingReceiptCommandMapper {
         );
     }
 
-    public ReProcessShoppingReceiptCommand toReProcessShoppingReceiptCommand (String spaceId, ReProcessShoppingReceiptRequest request, String userId){
+    public ReProcessShoppingReceiptCommand toReProcessShoppingReceiptCommand (String shoppingReceiptId, String spaceId, ReProcessShoppingReceiptRequest request, String userId){
         return new ReProcessShoppingReceiptCommand(
-                request.shoppingReceiptId(),
-                request.receiptImageId(),
+                shoppingReceiptId,
                 spaceId,
                 userId,
                 request.shoppingDate(),
@@ -37,10 +36,9 @@ public class ShoppingReceiptCommandMapper {
                 );
     }
 
-    public ConfirmShoppingReceiptCommand toConfirmShoppingReceiptCommand (String spaceId, ConfirmShoppingReceiptRequest request, String userId){
+    public ConfirmShoppingReceiptCommand toConfirmShoppingReceiptCommand (String shoppingReceiptId, String spaceId, ConfirmShoppingReceiptRequest request, String userId){
         return new ConfirmShoppingReceiptCommand(
-                request.shoppingReceiptId(),
-                request.receiptImageId(),
+                shoppingReceiptId,
                 spaceId,
                 userId,
                 request.shoppingDate(),

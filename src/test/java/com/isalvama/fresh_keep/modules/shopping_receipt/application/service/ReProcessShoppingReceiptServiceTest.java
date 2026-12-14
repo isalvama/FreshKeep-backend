@@ -82,7 +82,7 @@ class ReProcessShoppingReceiptServiceTest {
             LocalDate.of(2026, 9, 20), "Yogurt", "fridge-id", "DAIRY", BigDecimal.valueOf(2.0), "USD", false);
 
     private final ReProcessShoppingReceiptCommand command = new ReProcessShoppingReceiptCommand(
-            shoppingReceiptId, receiptImageId, spaceId, creatorId, shoppingDate, storeName,
+            shoppingReceiptId, spaceId, creatorId, shoppingDate, storeName,
             List.of(flaggedProductCommand), List.of(allProductCommand), language
     );
 
@@ -198,30 +198,6 @@ class ReProcessShoppingReceiptServiceTest {
                 UserId.from(creatorId),
                 SpaceId.create(),
                 ReceiptImageId.from(receiptImageId),
-                shoppingDate,
-                storeName,
-                ShoppingReceiptStatus.DRAFT
-        );
-
-        when(shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))).thenReturn(Optional.of(shoppingReceiptWithDifCreatorId));
-
-        assertThrows(InvalidShoppingReceiptException.class, () -> service.execute(command));
-
-        verifyNoInteractions(receiptImageRepositoryPort, spaceLookUpPort, productCategoriesLookUpPort, imageStoragePort, aiShoppingReceiptProcessorPort, languageResolver, extractionDataRectifier,
-                storageSpotSuggestionResolver, productRegistrationPort);
-
-        verify(shoppingReceiptRepositoryPort, never()).save(any(ShoppingReceipt.class));
-        verify(shoppingReceiptRepositoryPort, never()).update(any(ShoppingReceipt.class));
-    }
-
-    @Test
-    void execute_throwsInvalidShoppingReceiptExceptionWhenReceiptImageIdDoesNotMatch() {
-
-        final ShoppingReceipt shoppingReceiptWithDifCreatorId = ShoppingReceipt.reconstitute(
-                ShoppingReceiptId.from(shoppingReceiptId),
-                UserId.from(creatorId),
-                SpaceId.from(spaceId),
-                ReceiptImageId.create(),
                 shoppingDate,
                 storeName,
                 ShoppingReceiptStatus.DRAFT

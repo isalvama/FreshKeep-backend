@@ -14,10 +14,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.in.resu
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.in.result.SuggestedStorageSpotResult;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.mapper.ShoppingReceiptCommandMapper;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.mapper.ShoppingReceiptResponseMapper;
-import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.ProcessNewShoppingReceiptResponse;
-import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.ShoppingReceiptProductResponse;
-import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.ShoppingReceiptResponse;
-import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.SuggestedStorageSpotResponse;
+import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.dto.response.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.mockito.ArgumentCaptor;
@@ -74,15 +71,16 @@ class ShoppingReceiptControllerTest {
         }
     }
 
-    private static final String BASE_URL = "/api/v1/spaces/%s/receipt-images";
+    private static final String BASE_URL = "/api/v1/spaces/%s/shopping-receipts";
     private static final String SPACE_ID = UUID.randomUUID().toString();
+    private static final String SHOPPING_RECEIPT_ID = UUID.randomUUID().toString();
     private static final String USER_ID = UUID.randomUUID().toString();
 
     @Autowired
     private MockMvc mockMvc;
 
-    private static final String REPROCESS_URL = "/api/v1/spaces/%s/shopping-receipt/reprocess";
-    private static final String CONFIRM_URL = "/api/v1/spaces/%s/shopping-receipt/confirm";
+    private static final String REPROCESS_URL = BASE_URL + "/%s/reprocess";
+    private static final String CONFIRM_URL = BASE_URL + "/%s/confirm";
 
     @MockitoBean
     private ProcessNewShoppingReceiptUseCase processNewShoppingReceiptUseCase;
@@ -111,23 +109,21 @@ class ShoppingReceiptControllerTest {
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder validReprocessRequest() {
-        return post(REPROCESS_URL.formatted(SPACE_ID))
+        return post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {
-                          "shoppingReceiptId": "%s",
-                          "receiptImageId": "%s",
                           "shoppingDate": "2026-09-01",
                           "storeName": "SuperMart",
                           "flaggedProducts": [%s],
                           "allProducts": [%s],
                           "language": "es"
                         }
-                        """.formatted(UUID.randomUUID(), UUID.randomUUID(), validProductJson(), validProductJson()));
+                        """.formatted(validProductJson(), validProductJson()));
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder validConfirmRequest() {
-        return post(CONFIRM_URL.formatted(SPACE_ID))
+        return post(CONFIRM_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {
@@ -155,7 +151,7 @@ class ShoppingReceiptControllerTest {
     }
 
     @Test
-    void processNewShoppingReceipt_returns201WithLocationAndMappedBodyOnSuccess() throws Exception {
+    void processNewShoppingReceipt_returns201WithMappedBodyOnSuccess() throws Exception {
         ProcessNewShoppingReceiptResult result = new ProcessNewShoppingReceiptResult(
                 "shopping-receipt-id", "receipt-image-id", List.of(new SuggestedStorageSpotResult("fridge-id", "Fridge", "FRIDGE")),
                 LocalDate.of(2026, 9, 1), "SuperMart", List.of(), List.of());
@@ -163,7 +159,7 @@ class ShoppingReceiptControllerTest {
 
         ProcessNewShoppingReceiptResponse response = new ProcessNewShoppingReceiptResponse(
                 "shopping-receipt-id", "receipt-image-id", List.of(new SuggestedStorageSpotResponse("fridge-id", "Fridge", "FRIDGE")),
-                LocalDate.of(2026, 9, 1), "SuperMart", List.of(), List.of());
+                LocalDate.of(2026, 9, 1), "SuperMart", List.of(new ProductResponse(LocalDate.of(2026, 11, 1), "Salad", "fridge-id", "VEGETABLES", BigDecimal.valueOf(2.00), "USD")), List.of());
         when(mapper.toResponse(result)).thenReturn(response);
 
         mockMvc.perform(multipart(BASE_URL.formatted(SPACE_ID))
@@ -171,11 +167,16 @@ class ShoppingReceiptControllerTest {
                         .param("language", "es")
                         .with(asUser()))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", containsString(BASE_URL.formatted(SPACE_ID) + "/receipt-image-id")))
                 .andExpect(jsonPath("$.storeName").value("SuperMart"))
+                .andExpect(jsonPath("$.shoppingReceiptId").value("shopping-receipt-id"))
+                .andExpect(jsonPath("$.receiptImageId").value("receipt-image-id"))
                 .andExpect(jsonPath("$.suggestedStorageSpots[0].storageSpotId").value("fridge-id"))
                 .andExpect(jsonPath("$.suggestedStorageSpots[0].storageSpotName").value("Fridge"))
-                .andExpect(jsonPath("$.suggestedStorageSpots[0].storageSpotType").value("FRIDGE"));
+                .andExpect(jsonPath("$.suggestedStorageSpots[0].storageSpotType").value("FRIDGE"))
+                .andExpect(jsonPath("$.productExtractions[0].productName").value("Salad"))
+                .andExpect(jsonPath("$.productExtractions[0].productType").value("VEGETABLES"))
+                .andExpect(jsonPath("$.productExtractions[0].suggestedStorageSpotId").value("fridge-id"))
+                .andExpect(jsonPath("$.productExtractions[0].currency").value("USD"));
     }
 
     @Test
@@ -252,7 +253,7 @@ class ShoppingReceiptControllerTest {
     }
 
     @Test
-    void reProcessShoppingReceiptWithFlaggedProducts_returns201WithLocationAndMappedBodyOnSuccess() throws Exception {
+    void reProcessShoppingReceiptWithFlaggedProducts_returns200WithMappedBodyOnSuccess() throws Exception {
         ShoppingReceiptResult result = new ShoppingReceiptResult(
                 "shopping-receipt-id", LocalDate.of(2026, 9, 1), "SuperMart",
                 List.of(new ProductResult(
@@ -268,8 +269,7 @@ class ShoppingReceiptControllerTest {
         when(mapper.toResponse(result)).thenReturn(response);
 
         mockMvc.perform(validReprocessRequest().with(asUser()))
-                .andExpect(status().isCreated())
-                .andExpect(header().string("Location", containsString(REPROCESS_URL.formatted(SPACE_ID) + "/shopping-receipt-id")))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.storeName").value("SuperMart"))
                 .andExpect(jsonPath("$.products[0].productName").value("Milk"))
                 .andExpect(jsonPath("$.storageSpots[0].storageSpotId").value("fridge-id"));
@@ -284,12 +284,13 @@ class ShoppingReceiptControllerTest {
                 new ShoppingReceiptResponse("shopping-receipt-id", LocalDate.now(), "SuperMart", List.of(), List.of()));
 
         mockMvc.perform(validReprocessRequest().with(asUser()))
-                .andExpect(status().isCreated());
+                .andExpect(status().isOk());
 
         ArgumentCaptor<ReProcessShoppingReceiptCommand> captor = ArgumentCaptor.forClass(ReProcessShoppingReceiptCommand.class);
         verify(reProcessShoppingReceiptUseCase).execute(captor.capture());
 
         assertEquals(SPACE_ID, captor.getValue().spaceId());
+        assertEquals(SHOPPING_RECEIPT_ID, captor.getValue().shoppingReceiptId());
         assertEquals(USER_ID, captor.getValue().creatorId());
         assertEquals(1, captor.getValue().flaggedProducts().size());
         assertEquals("Milk", captor.getValue().flaggedProducts().getFirst().productName());
@@ -298,7 +299,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenLanguageIsMissing() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", UUID.randomUUID().toString())
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
@@ -318,7 +319,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenFlaggedProductsIsEmpty() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", UUID.randomUUID().toString())
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
@@ -334,7 +335,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenAllProductsIsEmpty() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", UUID.randomUUID().toString())
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
@@ -350,7 +351,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenReceiptImageIdIsNotAValidUuid() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", "not-a-uuid")
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
@@ -366,7 +367,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenFlaggedProductDataIsNotValid() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -395,7 +396,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenProductDataIsNotValid() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -424,7 +425,28 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenSpaceIdIsNotAValidUuid() throws Exception {
-        mockMvc.perform(post(REPROCESS_URL.formatted("not-a-uuid"))
+        mockMvc.perform(post(REPROCESS_URL.formatted("not-a-uuid", SHOPPING_RECEIPT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "shoppingReceiptId": "%s",
+                                  "receiptImageId": "%s",
+                                  "shoppingDate": "2026-09-01",
+                                  "storeName": "SuperMart",
+                                  "flaggedProducts": [%s],
+                                  "allProducts": [%s],
+                                  "language": "es"
+                                }
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID(), validProductJson(), validProductJson()))
+                        .with(asUser()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(reProcessShoppingReceiptUseCase);
+    }
+
+    @Test
+    void reProcessShoppingReceiptWithFlaggedProducts_returns400WhenShoppingReceiptIdIsNotAValidUuid() throws Exception {
+        mockMvc.perform(post(REPROCESS_URL.formatted(SPACE_ID, "not-a-uuid"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -460,7 +482,7 @@ class ShoppingReceiptControllerTest {
     }
 
     @Test
-    void confirmShoppingReceipt_returns201WithLocationAndMappedBodyOnSuccess() throws Exception {
+    void confirmShoppingReceipt_returns200WithMappedBodyOnSuccess() throws Exception {
         ShoppingReceiptResult result = new ShoppingReceiptResult(
                 "shopping-receipt-id", LocalDate.of(2026, 9, 1), "SuperMart",
                 List.of(new ProductResult(
@@ -476,15 +498,14 @@ class ShoppingReceiptControllerTest {
         when(mapper.toResponse(result)).thenReturn(response);
 
         mockMvc.perform(validConfirmRequest().with(asUser()))
-                .andExpect(status().isCreated())
-                .andExpect(header().string("Location", containsString(CONFIRM_URL.formatted(SPACE_ID) + "/shopping-receipt-id")))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.storeName").value("SuperMart"))
                 .andExpect(jsonPath("$.products[0].productName").value("Milk"))
                 .andExpect(jsonPath("$.storageSpots[0].storageSpotId").value("fridge-id"));
     }
 
     @Test
-    void confirmShoppingReceipt_passesTheSpaceIdFromThePathAndUserIdFromThePrincipalToTheUseCase() throws Exception {
+    void confirmShoppingReceipt_passesTheSpaceIdAnShoppingReceiptIdFromThePathAndUserIdFromThePrincipalToTheUseCase() throws Exception {
         ShoppingReceiptResult result = new ShoppingReceiptResult(
                 "shopping-receipt-id", LocalDate.now(), "SuperMart", List.of(), List.of());
         when(confirmShoppingReceiptUseCase.execute(any())).thenReturn(result);
@@ -492,12 +513,13 @@ class ShoppingReceiptControllerTest {
                 new ShoppingReceiptResponse("shopping-receipt-id", LocalDate.now(), "SuperMart", List.of(), List.of()));
 
         mockMvc.perform(validConfirmRequest().with(asUser()))
-                .andExpect(status().isCreated());
+                .andExpect(status().isOk());
 
         ArgumentCaptor<ConfirmShoppingReceiptCommand> captor = ArgumentCaptor.forClass(ConfirmShoppingReceiptCommand.class);
         verify(confirmShoppingReceiptUseCase).execute(captor.capture());
 
         assertEquals(SPACE_ID, captor.getValue().spaceId());
+        assertEquals(SHOPPING_RECEIPT_ID, captor.getValue().shoppingReceiptId());
         assertEquals(USER_ID, captor.getValue().creatorId());
         assertEquals(1, captor.getValue().products().size());
         assertEquals("Milk", captor.getValue().products().getFirst().productName());
@@ -505,7 +527,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void confirmShoppingReceipt_returns400WhenAllProductsIsEmpty() throws Exception {
-        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", UUID.randomUUID().toString())
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
@@ -517,7 +539,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void confirmShoppingReceipt_returns400WhenReceiptImageIdIsNotAValidUuid() throws Exception {
-        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", "not-a-uuid")
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
@@ -533,12 +555,10 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void confirmShoppingReceipt_returns400WhenNestedProductsDataIsInvalid() throws Exception {
-        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "shoppingReceiptId": "%s",
-                                  "receiptImageId": "%s",
                                   "shoppingDate": "2026-09-01",
                                   "storeName": "SuperMart",
                                   "allProducts": [
@@ -560,8 +580,22 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void confirmShoppingReceipt_returns400WhenSpaceIdIsNotAValidUuid() throws Exception {
-        mockMvc.perform(post(CONFIRM_URL.formatted("not-a-uuid"))
-                        .param("receiptImageId", UUID.randomUUID().toString())
+        mockMvc.perform(post(CONFIRM_URL.formatted("not-a-uuid", SHOPPING_RECEIPT_ID))
+                        .param("shoppingDate", "2026-09-01")
+                        .param("storeName", "SuperMart")
+                        .param("allProducts[0].expirationDate", "2026-09-10")
+                        .param("allProducts[0].productName", "Milk")
+                        .param("allProducts[0].suggestedStorageSpotId", UUID.randomUUID().toString())
+                        .param("allProducts[0].productType", "DAIRY")
+                        .with(asUser()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(confirmShoppingReceiptUseCase);
+    }
+
+    @Test
+    void confirmShoppingReceipt_returns400WhenShoppingReceiptIdIsNotAValidUuid() throws Exception {
+        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID, "not-a-uuid"))
                         .param("shoppingDate", "2026-09-01")
                         .param("storeName", "SuperMart")
                         .param("allProducts[0].expirationDate", "2026-09-10")
@@ -576,7 +610,7 @@ class ShoppingReceiptControllerTest {
 
     @Test
     void confirmShoppingReceipt_returns400WhenShoppingDateIsInTheFuture() throws Exception {
-        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID))
+        mockMvc.perform(post(CONFIRM_URL.formatted(SPACE_ID, SHOPPING_RECEIPT_ID))
                         .param("receiptImageId", UUID.randomUUID().toString())
                         .param("shoppingDate", LocalDate.now().plusDays(1).toString())
                         .param("storeName", "SuperMart")

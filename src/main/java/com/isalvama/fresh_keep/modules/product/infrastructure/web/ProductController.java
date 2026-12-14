@@ -46,7 +46,7 @@ public class ProductController {
     private final UpdateProductUseCase updateProductUseCase;
     private final ProductResponseMapper productResponseMapper;
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{productId}")
     @PreAuthorize("hasRole('USER')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -69,7 +69,7 @@ public class ProductController {
     })
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal(expression = "userId") String userId,
-            @PathVariable(name = "id") @UUID String productId){
+            @PathVariable(name = "productId") @UUID String productId){
 
         deleteProductUseCase.execute(new DeleteProductCommand(userId, productId));
         return ResponseEntity.noContent().build();
@@ -106,7 +106,7 @@ public class ProductController {
         return ResponseEntity.noContent().build();
     }
 
-    @PatchMapping("/{id}/storage-spot")
+    @PatchMapping("/{productId}/storage-spot")
     @PreAuthorize("hasRole('USER')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -140,7 +140,7 @@ public class ProductController {
     })
     public ResponseEntity<MoveProductResponse> move(
             @AuthenticationPrincipal(expression = "userId") String userId,
-            @PathVariable(name = "id") @UUID String productId,
+            @PathVariable(name = "productId") @UUID String productId,
             @RequestBody @Valid MoveProductRequest request){
 
         MoveProductResult result = moveProductUseCase.execute(new MoveProductCommand(java.util.UUID.fromString(userId), java.util.UUID.fromString(productId), request.oldStorageSpotId(), request.newStorageSpotId()));
@@ -150,7 +150,7 @@ public class ProductController {
         return ResponseEntity.ok(response);
     }
 
-    @PatchMapping("/{id}")
+    @PatchMapping("/{productId}")
     @PreAuthorize("hasRole('USER')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -177,7 +177,7 @@ public class ProductController {
     })
     public ResponseEntity<UpdateProductResponse> update(
             @AuthenticationPrincipal(expression = "userId") String userId,
-            @PathVariable(name = "id") @UUID String productId,
+            @PathVariable(name = "productId") @UUID String productId,
             @RequestBody @Valid UpdateProductRequest request){
 
         UpdateProductResult result = updateProductUseCase.execute(

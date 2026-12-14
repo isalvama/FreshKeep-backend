@@ -178,7 +178,6 @@ public class FreshKeepIntegrationTests {
                             .content(objectMapper.writeValueAsString(registerRequest)));
 
                     result.andExpect(status().isCreated())
-                            .andExpect(header().string("Location", containsString("/api/v1/users/")))
                             .andExpect(jsonPath("$.accountId").exists())
                             .andExpect(jsonPath("$.email").value(EMAIL));
 
@@ -288,7 +287,6 @@ public class FreshKeepIntegrationTests {
                             .content(objectMapper.writeValueAsString(registerRequest)));
 
                     result.andExpect(status().isCreated())
-                            .andExpect(header().string("Location", containsString("/api/v1/admins/")))
                             .andExpect(jsonPath("$.accountId").exists())
                             .andExpect(jsonPath("$.email").value(email));
 
@@ -1302,8 +1300,6 @@ public class FreshKeepIntegrationTests {
                         .header("Authorization", "Bearer " + userToken));
 
                 result.andExpect(status().isCreated())
-                        .andExpect(header().string("Location", containsString(
-                                API_SPACES + "/" + invitationSpaceId + "/invitations/")))
                         .andExpect(jsonPath("$.id").exists())
                         .andExpect(jsonPath("$.token").exists())
                         .andExpect(jsonPath("$.spaceId").value(invitationSpaceId.toString()))

@@ -64,7 +64,7 @@ class ConfirmShoppingReceiptServiceTest {
             LocalDate.of(2026, 9, 15), "Milk", "fridge-id", "DAIRY", BigDecimal.valueOf(1.5), "USD", false);
 
     private final ConfirmShoppingReceiptCommand command = new ConfirmShoppingReceiptCommand(
-                shoppingReceiptId, receiptImageId, spaceId, creatorId, shoppingDate, storeName, List.of(productCommand)
+                shoppingReceiptId, spaceId, creatorId, shoppingDate, storeName, List.of(productCommand)
     );
 
     private final List<StorageSpotDto> storageSpots = List.of(StorageSpotDto.create("fridge-id", "Fridge", "FRIDGE"));

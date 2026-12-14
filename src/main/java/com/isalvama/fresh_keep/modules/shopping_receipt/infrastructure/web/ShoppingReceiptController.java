@@ -25,6 +25,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.validator.constraints.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -32,9 +33,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import java.net.URI;
 
 @RestController
 @RequestMapping("/api/v1/spaces/{spaceId}")
@@ -48,7 +47,7 @@ public class ShoppingReceiptController {
     private final ShoppingReceiptResponseMapper responseMapper;
     private final ShoppingReceiptCommandMapper commandMapper;
 
-    @PostMapping(value = "/receipt-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/shopping-receipts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('USER')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -94,16 +93,10 @@ public class ShoppingReceiptController {
 
         ProcessNewShoppingReceiptResult result = processNewShoppingReceiptUseCase.execute(command);
 
-        URI location = ServletUriComponentsBuilder
-                .fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(result.receiptImageId())
-                .toUri();
-
-        return ResponseEntity.created(location).body(responseMapper.toResponse(result));
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseMapper.toResponse(result));
     }
 
-    @PostMapping(value = "/shopping-receipt/reprocess")
+    @PostMapping(value = "/shopping-receipts/{shoppingReceiptId}/reprocess")
     @PreAuthorize("hasRole('USER')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -114,7 +107,7 @@ public class ShoppingReceiptController {
                     "fallback if the AI call fails outright."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Shopping receipt finalized and persisted",
+            @ApiResponse(responseCode = "200", description = "Shopping receipt finalized and persisted",
                     content = @Content(schema = @Schema(implementation = ShoppingReceiptResponse.class))),
             @ApiResponse(responseCode = "400", description = "A field fails bean validation (missing/blank/empty/future shoppingDate/" +
                     "missing manuallyEditedExpirationDate on any product), the request body is malformed/missing, spaceId/" +
@@ -144,23 +137,18 @@ public class ShoppingReceiptController {
     })
     public ResponseEntity<ShoppingReceiptResponse> reprocessWithFlaggedProducts(
             @PathVariable(name = "spaceId") @UUID String spaceId,
+            @PathVariable(name = "shoppingReceiptId") @UUID String shoppingReceiptId,
             @Valid @RequestBody ReProcessShoppingReceiptRequest request,
             @AuthenticationPrincipal(expression = "userId") String userId) {
 
-        ReProcessShoppingReceiptCommand command = commandMapper.toReProcessShoppingReceiptCommand(spaceId, request, userId);
+        ReProcessShoppingReceiptCommand command = commandMapper.toReProcessShoppingReceiptCommand(shoppingReceiptId, spaceId, request, userId);
 
         ShoppingReceiptResult result = reProcessShoppingReceiptUseCase.execute(command);
 
-        URI location = ServletUriComponentsBuilder
-                .fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(result.shoppingReceiptId())
-                .toUri();
-
-        return ResponseEntity.created(location).body(responseMapper.toResponse(result));
+        return ResponseEntity.ok(responseMapper.toResponse(result));
     }
 
-    @PostMapping(value = "/shopping-receipt/confirm")
+    @PostMapping(value = "/shopping-receipts/{shoppingReceiptId}/confirm")
     @PreAuthorize("hasRole('USER')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -173,7 +161,7 @@ public class ShoppingReceiptController {
                     "checked against the draft's own stored value here, not looked up independently."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Shopping receipt finalized and persisted",
+            @ApiResponse(responseCode = "200", description = "Shopping receipt finalized and persisted",
                     content = @Content(schema = @Schema(implementation = ShoppingReceiptResponse.class))),
             @ApiResponse(responseCode = "400", description = "A field fails bean validation (missing/blank/empty/future shoppingDate/" +
                     "missing manuallyEditedExpirationDate on any product), the request body is malformed/missing, spaceId/" +
@@ -194,19 +182,14 @@ public class ShoppingReceiptController {
     })
     public ResponseEntity<ShoppingReceiptResponse> confirmShoppingReceipt(
             @PathVariable(name = "spaceId") @UUID String spaceId,
+            @PathVariable(name = "shoppingReceiptId") @UUID String shoppingReceiptId,
             @Valid @RequestBody ConfirmShoppingReceiptRequest request,
             @AuthenticationPrincipal(expression = "userId") String userId) {
 
-        ConfirmShoppingReceiptCommand command = commandMapper.toConfirmShoppingReceiptCommand(spaceId, request, userId);
+        ConfirmShoppingReceiptCommand command = commandMapper.toConfirmShoppingReceiptCommand(shoppingReceiptId, spaceId, request, userId);
 
         ShoppingReceiptResult result = confirmShoppingReceiptUseCase.execute(command);
 
-        URI location = ServletUriComponentsBuilder
-                .fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(result.shoppingReceiptId())
-                .toUri();
-
-        return ResponseEntity.created(location).body(responseMapper.toResponse(result));
+        return ResponseEntity.ok(responseMapper.toResponse(result));
     }
 }
