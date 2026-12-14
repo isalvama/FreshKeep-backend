@@ -50,7 +50,7 @@ public class ReProcessShoppingReceiptService implements ReProcessShoppingReceipt
         ShoppingReceipt shoppingReceipt = shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))
                 .orElseThrow(() -> new NonExistentShoppingReceiptException("Shopping Receipt with id " + command.shoppingReceiptId() + " does not exist."));
 
-        if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getReceiptImageId().toString().equals(command.receiptImageId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
+        if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
             throw new InvalidShoppingReceiptException("The shopping receipt cannot be reprocessed in the requested context.");
         }
 
@@ -58,8 +58,9 @@ public class ReProcessShoppingReceiptService implements ReProcessShoppingReceipt
             throw new InvalidShoppingReceiptConfirmationException("The shopping receipt with id " + shoppingReceipt.getId() + " has already been confirmed.");
         }
 
-        ReceiptImage receiptImage = receiptImageRepositoryPort.findById(ReceiptImageId.from(command.receiptImageId()))
-                .orElseThrow(() -> new NonExistentReceiptImageException("Receipt Image with id " + command.receiptImageId() + " does not exist."));
+        String receiptImageId = shoppingReceipt.getReceiptImageId().toString();
+        ReceiptImage receiptImage = receiptImageRepositoryPort.findById(ReceiptImageId.from(receiptImageId))
+                .orElseThrow(() -> new NonExistentReceiptImageException("Receipt Image with id " + receiptImageId + " does not exist."));
 
         String imageUrl = imageStoragePort.retrieveUrl(receiptImage.getAssetId().toString());
         byte[] imageBytes = imageStoragePort.fetchImageBytes(imageUrl);
