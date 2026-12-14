@@ -15,7 +15,9 @@ All three endpoints consume/produce `application/json`.
 1. **`register/user` and `register/admin` no longer return a JWT.** They now return `{ accountId, email }` only — no `jwtString`, no `expiresIn`. If the current frontend auto-logs-in a user right after registration using the token from the register response, that will break: **the client must now call `POST /api/v1/auth/login` as a separate step right after a successful registration** to obtain a session token.
 2. **Login's JWT now carries two extra claims**: `userId` and `adminId` (see [JWT claims](#jwt-claims)). If the frontend decodes the token client-side, these are now available — `userId`/`adminId` are `null` in the claim when the account doesn't have the corresponding role.
 3. **The JWT `roles` claim carries the `ROLE_` prefix** — e.g. `["ROLE_USER"]`, not `["USER"]` (see [JWT claims](#jwt-claims)). Client-side role checks against decoded tokens must account for the prefix (the backend strips it again when parsing incoming tokens).
-4. **The receipt flow now runs on a server-side draft `ShoppingReceipt`.** `processNewShoppingReceipt` returns a `shoppingReceiptId` (first field of its response) that `reprocess`/`confirm` must send back as a required field, and every product submitted to `reprocess`/`confirm` must carry a `manuallyEditedExpirationDate` boolean — see the [Shopping Receipt API Contract](#shopping-receipt-api-contract).
+4. **The receipt flow now runs on a server-side draft `ShoppingReceipt`.** `processNewShoppingReceipt` returns a `shoppingReceiptId` (first field of its response) that `reprocess`/`confirm` must reference — now as a **path variable** (`POST /api/v1/spaces/{spaceId}/shopping-receipts/{shoppingReceiptId}/reprocess|confirm`), not a request-body field. `receiptImageId` is no longer sent by the client: the backend derives it from the draft itself. Every product submitted to `reprocess`/`confirm` must carry a `manuallyEditedExpirationDate` boolean — see the [Shopping Receipt API Contract](#shopping-receipt-api-contract).
+5. **`Location` headers were removed** from the registration, invitation, and shopping-receipt endpoints (`register/user`, `register/admin`, `createInvitation`, `processNewShoppingReceipt`, `reprocess`, `confirm`). Create Space is the only one that still returns one, now pointing at `/api/v1/spaces/{spaceId}/overview`.
+6. **Product path parameter renamed `id` → `productId`** on every `/api/v1/products/**` endpoint (update, move, delete).
 
 ---
 
@@ -39,7 +41,7 @@ All three endpoints consume/produce `application/json`.
 
 ### Success response — `201 Created`
 
-`Location` header: `/api/v1/users/{accountId}`
+No `Location` header is returned.
 
 ```json
 {
@@ -64,10 +66,8 @@ No token is returned. Call `POST /api/v1/auth/login` afterward to obtain one.
 
 `POST /api/v1/auth/register/admin`
 
-Same request/response/error shapes as **Register — User**, with two differences:
-
-- `Location` header points to `/api/v1/admins/{accountId}`.
-- The created account is granted the `ADMIN` role instead of `USER`.
+Same request/response/error shapes as **Register — User**, with one difference: the created account is granted the
+`ADMIN` role instead of `USER`.
 
 Same as above: the response contains only `{ accountId, email }`, no token. The created admin logs in through `POST /api/v1/auth/login` like any other account. If the email already belongs to a `USER` account, that account is promoted: it gains the `ADMIN` role and keeps its existing password (the password in the request is ignored).
 
@@ -318,7 +318,7 @@ same name with a different type, or same type with a different name, is allowed.
 
 ### Success response — `201 Created`
 
-`Location` header: `/api/v1/spaces/{id}`
+`Location` header: `/api/v1/spaces/{spaceId}/overview`
 
 ```json
 {
@@ -455,7 +455,7 @@ it expires (there is currently no per-invitation use cap and no deactivation on 
 
 ### Success response — `201 Created`
 
-`Location` header: `/api/v1/spaces/{spaceId}/invitations/{id}`
+No `Location` header is returned.
 
 ```json
 {
@@ -545,15 +545,15 @@ valid UUID; the authenticated user must be a **participant** of that space (see
 All three endpoints are steps of one flow: `processNewShoppingReceipt` runs the AI extraction on an uploaded image
 and persists a **draft** `ShoppingReceipt` (returning its `shoppingReceiptId`); the client then either `confirm`s
 the extracted data as-is, or `reprocess`es it after the user flags specific products as wrong — both must reference
-the draft via `shoppingReceiptId`, and it's at that step that the receipt is finalized and its `Product`s are
-actually persisted. `reprocess` and `confirm` both consume/produce `application/json`; `processNewShoppingReceipt`
-consumes `multipart/form-data`.
+the draft via the `shoppingReceiptId` **path variable**, and it's at that step that the receipt is finalized and its
+`Product`s are actually persisted. `reprocess` and `confirm` both consume/produce `application/json`;
+`processNewShoppingReceipt` consumes `multipart/form-data`.
 
 ---
 
 ## 1. Process a new Shopping Receipt
 
-`POST /api/v1/spaces/{spaceId}/receipt-images`
+`POST /api/v1/spaces/{spaceId}/shopping-receipts`
 
 Consumes `multipart/form-data`.
 
@@ -574,11 +574,12 @@ MIME type is still accepted — the declared type is ignored for validation.
 This step uploads and AI-extracts the receipt, persisting two things: the uploaded image as a `ReceiptImage`, and a
 **draft** `ShoppingReceipt` carrying the extracted `purchaseShoppingDate`/`storeName`. No `Product`s are persisted
 yet — the extracted data is returned to the client for review, and the draft's `shoppingReceiptId` (first field of
-the response) is what `reprocess`/`confirm` must send back to finalize the receipt.
+the response) is what `reprocess`/`confirm` must reference (as the `shoppingReceiptId` path variable) to finalize the
+receipt.
 
 ### Success response — `201 Created`
 
-`Location` header: `/api/v1/spaces/{spaceId}/receipt-images/{receiptImageId}`
+No `Location` header is returned.
 
 ```json
 {
@@ -649,7 +650,7 @@ Notes on this shape:
 
 ## 2. Reprocess with flagged products
 
-`POST /api/v1/spaces/{spaceId}/shopping-receipt/reprocess`
+`POST /api/v1/spaces/{spaceId}/shopping-receipts/{shoppingReceiptId}/reprocess`
 
 Use this when the user reviewed the `processNewShoppingReceipt` response and flagged one or more products as wrong
 — it re-runs AI extraction (seeded with the full product list **and** the specific ones flagged) against the
@@ -660,8 +661,6 @@ is the "AI, try again on these" path; use [Confirm](#3-confirm-and-persist) inst
 
 ```json
 {
-  "shoppingReceiptId": "a8d2f0e1-....",
-  "receiptImageId": "b3f1c9a0-....",
   "shoppingDate": "2026-09-08",
   "storeName": "SuperMart",
   "language": "es",
@@ -674,10 +673,11 @@ is the "AI, try again on these" path; use [Confirm](#3-confirm-and-persist) inst
 }
 ```
 
+`shoppingReceiptId` is supplied as the **path variable** (not in the body); `receiptImageId` is not sent — the backend
+derives it from the draft's stored image.
+
 | Field                | Type                    | Constraints |
 |----------------------|-------------------------|-------------|
-| `shoppingReceiptId`  | string (UUID)           | required — must reference the **draft** `ShoppingReceipt` created by `processNewShoppingReceipt` for this same `receiptImageId`/`spaceId`/creator; the draft is finalized by this call |
-| `receiptImageId`     | string (UUID)           | required, must reference the `ReceiptImage` created via `processNewShoppingReceipt` (must belong to the same draft) |
 | `shoppingDate`       | string (`yyyy-MM-dd`)   | required, must not be in the future (`@PastOrPresent`, evaluated against the server's system clock) |
 | `storeName`          | string                  | required, non-blank |
 | `language`           | string                  | required (`@NotBlank`) — see [Language field](#language-field) below |
@@ -700,9 +700,9 @@ Both `flaggedProducts` and `allProducts` bind via indexed form/query-style keys 
 (`@ModelAttribute`), e.g. `allProducts[0].productName=Milk` — send them as a normal JSON array in the request body;
 Spring handles the binding.
 
-### Success response — `201 Created`
+### Success response — `200 OK`
 
-`Location` header: `/api/v1/spaces/{spaceId}/shopping-receipt/{shoppingReceiptId}`
+No `Location` header is returned.
 
 ```json
 {
@@ -741,11 +741,10 @@ order, not persistence order.
 |---------------------------|-----------|-----------------------------------------------|
 | 400 Bad Request           | Any field fails bean validation (missing/blank/empty/future date/etc., incl. a missing `manuallyEditedExpirationDate` on any product) | "Validation Error In Body Data"               |
 | 400 Bad Request           | Malformed/missing JSON body | "Message Not Readable"                        |
-| 400 Bad Request           | `spaceId`/`receiptImageId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
+| 400 Bad Request           | `spaceId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
 | 400 Bad Request           | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error"                         |
-| 400 Bad Request           | `receiptImageId` does not reference an existing `ReceiptImage` (`NonExistentReceiptImageException`) | "Business Rule Error"                         |
 | 400 Bad Request           | `shoppingReceiptId` does not reference an existing `ShoppingReceipt` (`NonExistentShoppingReceiptException`) | "Business Rule Error"                         |
-| 400 Bad Request           | `shoppingReceiptId`/`receiptImageId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be reprocessed in the requested context") | "Business Rule Error"                         |
+| 400 Bad Request           | `shoppingReceiptId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be reprocessed in the requested context") | "Business Rule Error"                         |
 | 409 Bad Request           | The receipt has already been confirmed (`InvalidShoppingReceiptConfirmationException`) | "Conflict Error"                              |
 | 400 Bad Request           | Rectified `shoppingDate` still ends up after today, e.g. from clock skew (`InvalidShoppingReceiptException`) | "Business Rule Error"                         |
 | 400 Bad Request           | A product's `productName` has no letter — checked at the domain layer when persisting, not bean-validated (`InvalidProductNameException`) | "Business Rule Error"                         |
@@ -784,7 +783,7 @@ silently.
 
 ## 3. Confirm and persist
 
-`POST /api/v1/spaces/{spaceId}/shopping-receipt/confirm`
+`POST /api/v1/spaces/{spaceId}/shopping-receipts/{shoppingReceiptId}/confirm`
 
 Use this when the user reviewed the `processNewShoppingReceipt` response and everything looked correct — it skips
 AI re-extraction entirely and persists the client-submitted data (after backfilling any invalid storage-spot
@@ -796,8 +795,6 @@ Same shape as reprocess, **minus** `flaggedProducts` and `language`:
 
 ```json
 {
-  "shoppingReceiptId": "a8d2f0e1-....",
-  "receiptImageId": "b3f1c9a0-....",
   "shoppingDate": "2026-09-08",
   "storeName": "SuperMart",
   "allProducts": [
@@ -806,18 +803,19 @@ Same shape as reprocess, **minus** `flaggedProducts` and `language`:
 }
 ```
 
+`shoppingReceiptId` is supplied as the **path variable** (not in the body); `receiptImageId` is not sent — the backend
+derives it from the draft's stored image.
+
 | Field                | Type                       | Constraints |
 |-----------------------|----------------------------|-------------|
-| `shoppingReceiptId`  | string (UUID)              | required — must reference the **draft** `ShoppingReceipt` created by `processNewShoppingReceipt` for this same `receiptImageId`/`spaceId`/creator; the draft is finalized by this call |
-| `receiptImageId`     | string (UUID)              | required, must reference a `ReceiptImage` already created via `processNewShoppingReceipt` (must belong to the same draft) |
 | `shoppingDate`       | string (`yyyy-MM-dd`)      | required, must not be in the future (`@PastOrPresent`) |
 | `storeName`          | string                     | required, non-blank |
 | `allProducts`        | array of `ProductRequest`  | required, non-empty — see `ProductRequest` shape under [Reprocess](#2-reprocess-with-flagged-products) (incl. the required `manuallyEditedExpirationDate`) |
 
-### Success response — `201 Created`
+### Success response — `200 OK`
 
-Same `ShoppingReceiptResponse` shape as [Reprocess](#2-reprocess-with-flagged-products), `Location` header:
-`/api/v1/spaces/{spaceId}/shopping-receipt/{shoppingReceiptId}`.
+Same `ShoppingReceiptResponse` shape as [Reprocess](#2-reprocess-with-flagged-products); no `Location` header is
+returned.
 
 Unlike reprocess, `shoppingDate`/`storeName`/product fields here are **not** run through AI re-extraction before
 persisting, and there is no future-date clamping — a `shoppingDate` in the future is rejected with a `400`
@@ -837,11 +835,10 @@ last, with products sharing the same `expirationDate` broken alphabetically by `
 |-----------------|-----------|-----------------------------------------------|
 | 400 Bad Request | Any field fails bean validation (missing/blank/empty/future date/etc., incl. a missing `manuallyEditedExpirationDate` on any product) | "Validation Error In Body Data"               |
 | 400 Bad Request | Malformed/missing JSON body | "Message Not Readable"                        |
-| 400 Bad Request | `spaceId`/`receiptImageId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
+| 400 Bad Request | `spaceId`/`shoppingReceiptId` not a valid UUID | "Validation Error in Parameter" / field error |
 | 400 Bad Request | Space does not exist (`InvalidSpaceReferenceException`) | "Business Rule Error"                         |
-| 400 Bad Request | `receiptImageId` does not reference an existing `ReceiptImage` (`NonExistentReceiptImageException`) | "Business Rule Error"                         |
 | 400 Bad Request | `shoppingReceiptId` does not reference an existing `ShoppingReceipt` (`NonExistentShoppingReceiptException`) | "Business Rule Error"                         |
-| 400 Bad Request | `shoppingReceiptId`/`receiptImageId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be confirmed in the requested context") | "Business Rule Error"                         |
+| 400 Bad Request | `shoppingReceiptId`/`spaceId`/creator don't all belong to the same draft (`InvalidShoppingReceiptException` — "cannot be confirmed in the requested context") | "Business Rule Error"                         |
 | 409 Bad Request | The receipt has already been confirmed (`InvalidShoppingReceiptConfirmationException`) | "Conflict Error"                              |
 | 400 Bad Request | `shoppingDate` is after the server's current date (`InvalidShoppingReceiptException`) | "Business Rule Error"                         |
 | 400 Bad Request | A product's `productName` has no letter — checked at the domain layer when persisting, not bean-validated (`InvalidProductNameException`) | "Business Rule Error"                         |
@@ -887,7 +884,7 @@ All of these operate on products created through the receipt flow ([Confirm and 
 
 ## 1. Update a product
 
-`PATCH /api/v1/products/{id}`
+`PATCH /api/v1/products/{productId}`
 
 Partial update — every field is optional; omitted/`null` fields keep their current value (an empty body `{}` is a
 valid no-op that returns the product's current state).
@@ -920,7 +917,7 @@ valid no-op that returns the product's current state).
 | Status | Condition | Body title |
 |--------|-----------|------------|
 | 400 Bad Request | Field fails bean validation (too long / name has no letter / non-positive amount / `productType`/`currency` not a recognized constant) | "Validation Error In Body Data" |
-| 400 Bad Request | `id` path variable is not a valid UUID | "Validation Error in Parameter" |
+| 400 Bad Request | `productId` path variable is not a valid UUID | "Validation Error in Parameter" |
 | 400 Bad Request | Product does not exist (`NonExistentProductException`) | "Business Rule Error" |
 | 401 Unauthorized | No `Authorization` header, or an invalid/malformed/expired bearer token | "Unauthorized" |
 | 403 Forbidden | Valid token, but the account does not have the `USER` role | "Forbidden" |
@@ -930,7 +927,7 @@ valid no-op that returns the product's current state).
 
 ## 2. Move a product
 
-`PATCH /api/v1/products/{id}/storage-spot`
+`PATCH /api/v1/products/{productId}/storage-spot`
 
 Moves the product to a new storage spot (both spots' spaces must be accessible to the user). For a product that is
 **not yet expired**, the `expirationDate` is **recalculated by an AI (Ollama) call** seeded with the product's
@@ -964,7 +961,7 @@ expiration-date recalculation, history entry and persistence are skipped.
 
 | Status | Condition | Body title |
 |--------|-----------|------------|
-| 400 Bad Request | `oldStorageSpotId`/`newStorageSpotId` missing, or `id` path variable not a valid UUID | "Validation Error In Body Data" / "Validation Error in Parameter" |
+| 400 Bad Request | `oldStorageSpotId`/`newStorageSpotId` missing, or `productId` path variable not a valid UUID | "Validation Error In Body Data" / "Validation Error in Parameter" |
 | 400 Bad Request | Product does not exist (`NonExistentProductException`) | "Business Rule Error" |
 | 400 Bad Request | `oldStorageSpotId` doesn't match the product's current spot (`InvalidProductMoveException`) | "Business Rule Error" |
 | 400 Bad Request | `newStorageSpotId` equals the product's current spot, i.e. a no-op move (`InvalidProductMoveException`) — rejected before any recalculation/history/persistence | "Business Rule Error" |
@@ -983,7 +980,7 @@ expired**; moving an already-expired product never touches the AI.
 
 ## 3. Delete a product
 
-`DELETE /api/v1/products/{id}`
+`DELETE /api/v1/products/{productId}`
 
 **Soft delete** — sets the product's `deletedAt` timestamp rather than removing the row. Returns `204 No Content`
 with no body.
@@ -992,7 +989,7 @@ with no body.
 
 | Status | Condition | Body title |
 |--------|-----------|------------|
-| 400 Bad Request | `id` path variable is not a valid UUID | "Validation Error in Parameter" |
+| 400 Bad Request | `productId` path variable is not a valid UUID | "Validation Error in Parameter" |
 | 400 Bad Request | Product does not exist (`NonExistentProductException`) | "Business Rule Error" |
 | 401 Unauthorized | No `Authorization` header, or an invalid/malformed/expired bearer token | "Unauthorized" |
 | 403 Forbidden | Valid token, but the account does not have the `USER` role | "Forbidden" |
