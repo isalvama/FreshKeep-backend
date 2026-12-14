@@ -8,7 +8,6 @@ import com.isalvama.fresh_keep.shared.infrastructure.exception.ImageStorageExcep
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Map;
@@ -24,18 +23,19 @@ public class CloudinaryImageStorageAdapter implements ImageStoragePort {
     }
 
     @Override
-    public String upload(MultipartFile file, String folder) {
-        if (file.isEmpty()) {
+    public String upload(byte[] fileContent, String mimeType, String folder) {
+        if (fileContent == null || fileContent.length == 0) {
             throw new ImageStorageException("file to upload is empty.");
         }
         try {
             Map<?, ?> imageUploadedData = cloudinary.uploader().upload(
-                    file.getBytes(),
+                    fileContent,
                     ObjectUtils.asMap(
                             "resource_type", "image",
                             "folder", folder,
                             "overwrite", false,
-                            "type", "private"
+                            "type", "private",
+                            "mimeType", mimeType
                     )
             );
 
