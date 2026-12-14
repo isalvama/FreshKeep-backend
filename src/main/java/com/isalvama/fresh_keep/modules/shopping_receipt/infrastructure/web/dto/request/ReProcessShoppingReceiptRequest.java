@@ -6,22 +6,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
-import org.hibernate.validator.constraints.UUID;
 
 import java.time.LocalDate;
 import java.util.List;
 
 public record ReProcessShoppingReceiptRequest (
-        @UUID
-        @NotNull
-        @Schema(description = "Id of the draft ShoppingReceipt created by processNewShoppingReceipt for this same receiptImageId/spaceId/creator; finalized by this call")
-        String shoppingReceiptId,
-
-        @UUID
-        @NotNull
-        @Schema(description = "Id of the ReceiptImage created via processNewShoppingReceipt; must belong to the same draft")
-        String receiptImageId,
-
         @NotNull
         @PastOrPresent
         @Schema(description = "Must not be in the future (evaluated against the server's system clock)")

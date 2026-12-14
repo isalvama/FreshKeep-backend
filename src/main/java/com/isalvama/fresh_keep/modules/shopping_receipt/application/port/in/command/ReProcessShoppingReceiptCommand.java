@@ -5,7 +5,6 @@ import java.util.List;
 
 public record ReProcessShoppingReceiptCommand(
         String shoppingReceiptId,
-        String receiptImageId,
         String spaceId,
         String creatorId,
         LocalDate shoppingDate,
