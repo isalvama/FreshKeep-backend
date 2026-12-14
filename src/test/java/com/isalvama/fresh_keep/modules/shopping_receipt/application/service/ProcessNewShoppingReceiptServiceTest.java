@@ -9,6 +9,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.service.dto.
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.model.ReceiptImage;
 import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidReceiptImageException;
 import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.exception.ShoppingReceiptPersistenceException;
+import com.isalvama.fresh_keep.modules.shopping_receipt.infrastructure.web.FileUploadValidator;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.ImageStorageException;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.InfrastructureException;
 import org.junit.jupiter.api.BeforeEach;
