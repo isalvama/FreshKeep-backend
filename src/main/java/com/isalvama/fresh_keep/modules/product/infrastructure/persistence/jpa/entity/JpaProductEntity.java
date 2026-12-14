@@ -75,6 +75,7 @@ public class JpaProductEntity implements Persistable<UUID> {
     private Long version;
 
     @Transient
+    @Builder.Default
     private boolean isNew = true; // Defaults to true for new instances
 
     @Override
