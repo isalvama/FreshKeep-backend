@@ -48,7 +48,7 @@ public class ConfirmShoppingReceiptService implements ConfirmShoppingReceiptUseC
         ShoppingReceipt shoppingReceipt = shoppingReceiptRepositoryPort.getById(ShoppingReceiptId.from(command.shoppingReceiptId()))
                 .orElseThrow(() -> new NonExistentShoppingReceiptException("Shopping Receipt with id " + command.shoppingReceiptId() + " does not exist."));
 
-        if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getReceiptImageId().toString().equals(command.receiptImageId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
+        if (!shoppingReceipt.getCreatorId().toString().equals(command.creatorId()) || !shoppingReceipt.getSpaceId().toString().equals(command.spaceId())) {
             throw new InvalidShoppingReceiptException("The shopping receipt cannot be confirmed in the requested context.");
         }
 
