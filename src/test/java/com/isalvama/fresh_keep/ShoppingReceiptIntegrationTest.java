@@ -66,7 +66,7 @@ public class ShoppingReceiptIntegrationTest extends AbstractFreshKeepIntegration
      * To run it: drop one or more .jpg/.jpeg/.png receipt photos into src/test/resources/receipts
      * (gitignored - never commit real receipt photos), have a local Ollama daemon running with the
      * configured model pulled, and run with real credentials, e.g.:
-     * {@code GOOGLE_GENAI_API_KEY=... CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... mvn test -Dtest=FreshKeepIntegrationTests$ProcessNewShoppingReceipt}
+     * {@code GOOGLE_GENAI_API_KEY=... CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... mvn test -Dtest='ShoppingReceiptIntegrationTest$ProcessNewShoppingReceipt' -DexcludedGroups=}
      * <p>
      * Any missing prerequisite (credentials, Ollama, image files) makes this skip cleanly rather than fail.
      */
@@ -240,7 +240,7 @@ public class ShoppingReceiptIntegrationTest extends AbstractFreshKeepIntegration
      * To run it: same prerequisites as {@link ProcessNewShoppingReceipt} - drop receipt photos into
      * src/test/resources/receipts, have a local Ollama daemon running (only needed by the initial processing
      * step's review), and run with real credentials, e.g.:
-     * {@code GOOGLE_GENAI_API_KEY=... CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... mvn test -Dtest='FreshKeepIntegrationTests$ReProcessShoppingReceiptWithFlaggedProducts' -DexcludedGroups=}
+     * {@code GOOGLE_GENAI_API_KEY=... CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... mvn test -Dtest='ShoppingReceiptIntegrationTest$ReProcessShoppingReceiptWithFlaggedProducts' -DexcludedGroups=}
      * <p>
      * Any missing prerequisite (credentials, Ollama, image files) makes this skip cleanly rather than fail.
      */
