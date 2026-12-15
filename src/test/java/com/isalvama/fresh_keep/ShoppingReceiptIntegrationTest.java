@@ -13,8 +13,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
@@ -22,7 +20,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
@@ -42,20 +39,12 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(classes = FreshKeepApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers
 @TestPropertySource(properties = {
-        "spring.jpa.hibernate.ddl-auto=update",
-        "spring.datasource.hikari.connection-timeout=2000",
-        "spring.datasource.hikari.leak-detection-threshold=2000",
-        "jwt.secret=55676267733273357638792F423F4528482B4D6251655468576D5A7134743777",
-        "jwt.expiration=3600000",
-        "cloudinary.cloud_name=test-cloud",
-        "cloudinary.api_key=test-api-key",
-        "cloudinary.api_secret=test-api-secret",
-        "cors.allowed-origins=http://localhost:5050"
+        "spring.ai.google.genai.api-key=${GOOGLE_GENAI_API_KEY:dummy-key-for-context-boot}",
+        "cloudinary.cloud_name=${CLOUDINARY_CLOUD_NAME:}",
+        "cloudinary.api_key=${CLOUDINARY_API_KEY:}",
+        "cloudinary.api_secret=${CLOUDINARY_API_SECRET:}"
 })
-@AutoConfigureMockMvc
 public class ShoppingReceiptIntegrationTest extends AbstractFreshKeepIntegrationTest{
 
     /**
@@ -70,17 +59,6 @@ public class ShoppingReceiptIntegrationTest extends AbstractFreshKeepIntegration
      * <p>
      * Any missing prerequisite (credentials, Ollama, image files) makes this skip cleanly rather than fail.
      */
-    @Nested
-    @Tag("llm-eval")
-    @DisplayName(API_SPACES + "/{spaceId}/receipt-images")
-    @TestPropertySource(properties = {
-            "spring.ai.google.genai.api-key=${GOOGLE_GENAI_API_KEY:dummy-key-for-context-boot}",
-            "cloudinary.cloud_name=${CLOUDINARY_CLOUD_NAME:}",
-            "cloudinary.api_key=${CLOUDINARY_API_KEY:}",
-            "cloudinary.api_secret=${CLOUDINARY_API_SECRET:}"
-    })
-    class ProcessNewShoppingReceipt {
-
         private static final String EMAIL = "receipt-tester@email.com";
         private static final String PASSWORD = "Password1";
         private static final Path RECEIPTS_DIR = Path.of("src/test/resources/receipts");
@@ -228,7 +206,6 @@ public class ShoppingReceiptIntegrationTest extends AbstractFreshKeepIntegration
                 assertNotNull(flaggedProducts, () -> imagePath.getFileName() + ": flaggedProducts should not be null");
             }
         }
-    }
 
     /**
      * Exercises the real end-to-end reprocess flow with real receipt photos: a real processNewShoppingReceipt
@@ -237,7 +214,7 @@ public class ShoppingReceiptIntegrationTest extends AbstractFreshKeepIntegration
      * real Postgres persistence of the shopping receipt and its products) with one product flagged for
      * re-examination. Not part of the default `mvn test` run (see the "llm-eval" surefire exclusion in pom.xml).
      * <p>
-     * To run it: same prerequisites as {@link ProcessNewShoppingReceipt} - drop receipt photos into
+     * To run it: same prerequisites as { ProcessNewShoppingReceipt} - drop receipt photos into
      * src/test/resources/receipts, have a local Ollama daemon running (only needed by the initial processing
      * step's review), and run with real credentials, e.g.:
      * {@code GOOGLE_GENAI_API_KEY=... CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... mvn test -Dtest='ShoppingReceiptIntegrationTest$ReProcessShoppingReceiptWithFlaggedProducts' -DexcludedGroups=}
