@@ -5,6 +5,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ReprocessShoppingReceiptWithFlaggedProductsDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ReceiptExtraction;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.AiRetryableException;
+import com.isalvama.fresh_keep.shared.infrastructure.exception.AiUnprocessableInputException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -91,6 +92,16 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
     @Retryable(retryFor = AiRetryableException.class, maxAttempts = 2, backoff = @Backoff(delay = 1000))
     public ReceiptExtraction process(ProcessNewShoppingReceiptDto processNewShoppingReceiptDto){
 
+        if (processNewShoppingReceiptDto.fileContent() == null
+                || processNewShoppingReceiptDto.fileContent().length == 0) {
+            throw new AiUnprocessableInputException("Missing image content");
+        }
+
+        if (processNewShoppingReceiptDto.fileMimeType() == null
+                || processNewShoppingReceiptDto.fileMimeType().isBlank()) {
+            throw new AiUnprocessableInputException("Missing image content/mime type");
+        }
+
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
         String promptText = promptBuilder.build(PROCESS_TEMPLATE_PROMPT_TEXT, processNewShoppingReceiptDto, converter);
@@ -135,6 +146,16 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
     @Override
     @Retryable(retryFor = AiRetryableException.class, maxAttempts = 2, backoff = @Backoff(delay = 1000))
     public ReceiptExtraction reprocess(ReprocessShoppingReceiptWithFlaggedProductsDto processShoppingReceiptFlaggedProdsDto) {
+
+        if (processShoppingReceiptFlaggedProdsDto.imageBytes() == null
+                || processShoppingReceiptFlaggedProdsDto.imageBytes().length == 0) {
+            throw new AiUnprocessableInputException("Missing image content");
+        }
+
+        if (processShoppingReceiptFlaggedProdsDto.mimeType() == null
+                || processShoppingReceiptFlaggedProdsDto.mimeType().isBlank()) {
+            throw new AiUnprocessableInputException("Missing image content/mime type");
+        }
 
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
