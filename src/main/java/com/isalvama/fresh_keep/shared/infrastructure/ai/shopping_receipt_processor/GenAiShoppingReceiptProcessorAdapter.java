@@ -92,15 +92,7 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
     @Retryable(retryFor = AiRetryableException.class, maxAttempts = 2, backoff = @Backoff(delay = 1000))
     public ReceiptExtraction process(ProcessNewShoppingReceiptDto processNewShoppingReceiptDto){
 
-        if (processNewShoppingReceiptDto.fileContent() == null
-                || processNewShoppingReceiptDto.fileContent().length == 0) {
-            throw new AiUnprocessableInputException("Missing image content");
-        }
-
-        if (processNewShoppingReceiptDto.fileMimeType() == null
-                || processNewShoppingReceiptDto.fileMimeType().isBlank()) {
-            throw new AiUnprocessableInputException("Missing image content/mime type");
-        }
+        validateFileData(processNewShoppingReceiptDto.fileContent(), processNewShoppingReceiptDto.fileMimeType());
 
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
@@ -147,15 +139,7 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
     @Retryable(retryFor = AiRetryableException.class, maxAttempts = 2, backoff = @Backoff(delay = 1000))
     public ReceiptExtraction reprocess(ReprocessShoppingReceiptWithFlaggedProductsDto processShoppingReceiptFlaggedProdsDto) {
 
-        if (processShoppingReceiptFlaggedProdsDto.imageBytes() == null
-                || processShoppingReceiptFlaggedProdsDto.imageBytes().length == 0) {
-            throw new AiUnprocessableInputException("Missing image content");
-        }
-
-        if (processShoppingReceiptFlaggedProdsDto.mimeType() == null
-                || processShoppingReceiptFlaggedProdsDto.mimeType().isBlank()) {
-            throw new AiUnprocessableInputException("Missing image content/mime type");
-        }
+        validateFileData(processShoppingReceiptFlaggedProdsDto.imageBytes(), processShoppingReceiptFlaggedProdsDto.mimeType());
 
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
@@ -202,5 +186,22 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
                 .mimeType(MimeType.valueOf(mimeType))
                 .data(imageBytes)
                 .build();
+    }
+
+    private void validateFileData(byte[] fileContent, String fileMimeType){
+        validateFileContent(fileContent);
+        validateMimeType(fileMimeType);
+    }
+
+    private void validateFileContent(byte[] fileContent){
+        if (fileContent == null || fileContent.length == 0) {
+            throw new AiUnprocessableInputException("Missing image content");
+        }
+    }
+
+    private void validateMimeType(String fileMimeType){
+        if (fileMimeType == null || fileMimeType.isBlank()) {
+            throw new AiUnprocessableInputException("Missing image content/mime type");
+        }
     }
 }
