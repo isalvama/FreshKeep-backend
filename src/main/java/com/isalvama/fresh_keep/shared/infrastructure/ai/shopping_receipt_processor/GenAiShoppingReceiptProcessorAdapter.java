@@ -5,6 +5,7 @@ import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ReprocessShoppingReceiptWithFlaggedProductsDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ReceiptExtraction;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.AiRetryableException;
+import com.isalvama.fresh_keep.shared.infrastructure.exception.AiUnprocessableInputException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -91,6 +92,8 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
     @Retryable(retryFor = AiRetryableException.class, maxAttempts = 2, backoff = @Backoff(delay = 1000))
     public ReceiptExtraction process(ProcessNewShoppingReceiptDto processNewShoppingReceiptDto){
 
+        validateFileData(processNewShoppingReceiptDto.fileContent(), processNewShoppingReceiptDto.fileMimeType());
+
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
         String promptText = promptBuilder.build(PROCESS_TEMPLATE_PROMPT_TEXT, processNewShoppingReceiptDto, converter);
@@ -135,6 +138,8 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
     @Override
     @Retryable(retryFor = AiRetryableException.class, maxAttempts = 2, backoff = @Backoff(delay = 1000))
     public ReceiptExtraction reprocess(ReprocessShoppingReceiptWithFlaggedProductsDto processShoppingReceiptFlaggedProdsDto) {
+
+        validateFileData(processShoppingReceiptFlaggedProdsDto.imageBytes(), processShoppingReceiptFlaggedProdsDto.mimeType());
 
         var converter = new BeanOutputConverter<>(ReceiptExtraction.class);
 
@@ -181,5 +186,22 @@ public class GenAiShoppingReceiptProcessorAdapter implements AiShoppingReceiptPr
                 .mimeType(MimeType.valueOf(mimeType))
                 .data(imageBytes)
                 .build();
+    }
+
+    private void validateFileData(byte[] fileContent, String fileMimeType){
+        validateFileContent(fileContent);
+        validateMimeType(fileMimeType);
+    }
+
+    private void validateFileContent(byte[] fileContent){
+        if (fileContent == null || fileContent.length == 0) {
+            throw new AiUnprocessableInputException("Missing image content");
+        }
+    }
+
+    private void validateMimeType(String fileMimeType){
+        if (fileMimeType == null || fileMimeType.isBlank()) {
+            throw new AiUnprocessableInputException("Missing image content/mime type");
+        }
     }
 }
