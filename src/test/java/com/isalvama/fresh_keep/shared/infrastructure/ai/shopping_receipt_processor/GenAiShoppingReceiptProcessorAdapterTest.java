@@ -3,11 +3,17 @@ package com.isalvama.fresh_keep.shared.infrastructure.ai.shopping_receipt_proces
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ProcessNewShoppingReceiptDto;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ReceiptExtraction;
 import com.isalvama.fresh_keep.modules.shopping_receipt.application.port.out.dto.ReprocessShoppingReceiptWithFlaggedProductsDto;
+import com.isalvama.fresh_keep.modules.shopping_receipt.domain.exception.InvalidReceiptImageException;
 import com.isalvama.fresh_keep.shared.infrastructure.exception.AiUnprocessableInputException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.constraints.Null;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -20,7 +26,9 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.mock.web.MockMultipartFile;
 
+import java.lang.reflect.Array;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,7 +59,7 @@ class GenAiShoppingReceiptProcessorAdapterTest {
 
     @BeforeEach
     void setUp() {
-        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().model("gemini-3.7-flash").build());
+        lenient().when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().model("gemini-3.7-flash").build());
     }
 
     private final byte[] fileContent = "fake-image-content".getBytes();
@@ -158,6 +166,57 @@ class GenAiShoppingReceiptProcessorAdapterTest {
         verify(parser).parseAndValidate(eq(response), parseConverterCaptor.capture());
 
         assertSame(promptConverterCaptor.getValue(), parseConverterCaptor.getValue());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void process_throwsAiUnprocessableInputExceptionWhenFileContentIsEmptyOrNull(byte[] input) {
+        ProcessNewShoppingReceiptDto dto = new ProcessNewShoppingReceiptDto(
+                input,
+                fileMimeType,
+                List.of(),
+                clock,
+                List.of("DAIRY"),
+                List.of("USD"),
+                "English"
+        );
+
+        assertThrows(AiUnprocessableInputException.class, () -> adapter.process(dto));
+        verifyNoInteractions(promptBuilder, chatModel, genAiExceptionTranslator, parser);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void process_throwsAiUnprocessableInputExceptionWhenMimeTypeIsEmptyOrNull(String input) {
+        ProcessNewShoppingReceiptDto testDto = new ProcessNewShoppingReceiptDto(
+                fileContent,
+                input,
+                List.of(),
+                clock,
+                List.of("DAIRY"),
+                List.of("USD"),
+                "English"
+        );
+
+        assertThrows(AiUnprocessableInputException.class, () -> adapter.process(testDto));
+        verifyNoInteractions(promptBuilder, chatModel, genAiExceptionTranslator, parser);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "   "})
+    void process_throwsAiUnprocessableInputExceptionWhenMimeTypeIsBlank(String input) {
+        ProcessNewShoppingReceiptDto testDto = new ProcessNewShoppingReceiptDto(
+                fileContent,
+                input,
+                List.of(),
+                clock,
+                List.of("DAIRY"),
+                List.of("USD"),
+                "English"
+        );
+
+        assertThrows(AiUnprocessableInputException.class, () -> adapter.process(testDto));
+        verifyNoInteractions(promptBuilder, chatModel, genAiExceptionTranslator, parser);
     }
 
     @Test
