@@ -55,8 +55,8 @@ public class RegisterProductsService implements RegisterProductsUseCase {
                 p.getExpirationDate(),
                 p.getSuggestedStorageSpotId().toString(),
                 p.getProductType().name(),
-                p.getPrice().amount().value(),
-                p.getPrice().currency().name()
+                p.getPrice() != null ? p.getPrice().amount().value() : null,
+                p.getPrice() != null ? p.getPrice().currency().name() : null
         );
     }
 }
